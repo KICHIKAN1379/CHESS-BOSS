@@ -3,6 +3,7 @@ package com.kichikan.chessboss
 import android.os.Bundle
 import com.kichikan.chessboss.chess.ChessGame
 import com.kichikan.chessboss.chess.GameStatus
+import com.kichikan.chessboss.chess.Move
 import com.kichikan.chessboss.chess.Side
 import com.kichikan.chessboss.chess.Square
 
@@ -117,6 +118,7 @@ private fun MenuButton(label: String, onClick: () -> Unit) {
 private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
  var game by remember { mutableStateOf(ChessGame.newGame()) }
  var selected by remember { mutableStateOf<Square?>(null) }
+ var promotionChoices by remember { mutableStateOf<List<Move>>(emptyList()) }
  var revision by remember { mutableIntStateOf(0) }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
  val status=remember(revision){game.status()}
@@ -130,8 +132,10 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
    for(r in 0..7){Row(Modifier.weight(1f)){for(c in 0..7){val s=Square(r,c);val p=game.pieceAt(s);val chosen=selected==s;val target=legal.any{it.to==s};val base=if((r+c)%2==0)Color(0xFFE7DCC7)else Color(0xFF78917D);val tile=when{chosen->Color(0xFFE8C35D);target->Color(0xFF9ABF72);else->base}
     Box(Modifier.weight(1f).fillMaxHeight().background(tile).clickable{
      val from=selected
-     if(from!=null){val move=game.legalMoves(from).firstOrNull{it.to==s};if(move!=null&&game.play(move)){revision++;selected=null}
-      else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null
+     if(from!=null){val candidates=game.legalMoves(from).filter{it.to==s}
+      if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
+      else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){revision++;selected=null}
+       else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
      }else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
      Text(glyph[p]?: "",fontSize=30.sp,color=if(p?.isUpperCase()==true)Color(0xFFFAFAF5)else Color(0xFF17212B))
@@ -146,5 +150,18 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
   }
   Spacer(Modifier.height(10.dp))
   Text(if(isPersian)"برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن." else "Select a piece, then tap its destination.",color=Color(0xFFB7C2CC),fontSize=13.sp)
+ }
+ if(promotionChoices.isNotEmpty()){
+  val symbols=mapOf('Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞")
+  AlertDialog(
+   onDismissRequest={promotionChoices=emptyList()},
+   title={Text(if(isPersian)"مهرهٔ ارتقا را انتخاب کن" else "Choose promotion piece")},
+   text={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    promotionChoices.forEach{move->TextButton(onClick={
+     if(game.play(move)){revision++;selected=null};promotionChoices=emptyList()
+    }){Text(symbols[move.promotion]?: "?",fontSize=30.sp)}}
+   }},
+   confirmButton={TextButton(onClick={promotionChoices=emptyList()}){Text(if(isPersian)"انصراف" else "Cancel")}}
+  )
  }
 }
