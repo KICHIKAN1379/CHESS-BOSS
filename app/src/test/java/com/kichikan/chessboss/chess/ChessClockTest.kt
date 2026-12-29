@@ -38,4 +38,21 @@ class ChessClockTest {
         clock.advance(3_000)
         assertEquals(10_000L, clock.remaining(Side.WHITE))
     }
+
+    @Test fun snapshotAndRestorePreserveBothClocksAndTurn() {
+        val clock = ChessClock(10_000)
+        clock.start(Side.WHITE)
+        clock.advance(2_000)
+        val beforeMove = clock.snapshot()
+        clock.switchTurn(Side.BLACK)
+        clock.advance(3_000)
+
+        clock.restore(beforeMove)
+
+        assertEquals(8_000L, clock.remaining(Side.WHITE))
+        assertEquals(10_000L, clock.remaining(Side.BLACK))
+        assertEquals(Side.WHITE, clock.activeSide)
+        assertTrue(clock.isRunning)
+        assertNull(clock.flaggedSide)
+    }
 }
