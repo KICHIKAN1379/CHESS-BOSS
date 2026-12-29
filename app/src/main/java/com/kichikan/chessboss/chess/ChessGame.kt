@@ -2,20 +2,21 @@ package com.kichikan.chessboss.chess
 enum class Side { WHITE, BLACK; fun opposite()=if(this==WHITE) BLACK else WHITE }
 data class Square(val row:Int,val col:Int){init{require(row in 0..7&&col in 0..7)}}
 data class Move(val from:Square,val to:Square,val promotion:Char?=null,val enPassant:Boolean=false,val castle:Boolean=false)
-enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE,DRAW_CLAIMED,DRAW_FIVEFOLD_REPETITION,DRAW_SEVENTY_FIVE_MOVE,DRAW_INSUFFICIENT_MATERIAL}
+enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE,RESIGNED_WHITE,RESIGNED_BLACK,DRAW_CLAIMED,DRAW_AGREED,DRAW_FIVEFOLD_REPETITION,DRAW_SEVENTY_FIVE_MOVE,DRAW_INSUFFICIENT_MATERIAL}
 class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,private var wk:Boolean,private var wq:Boolean,private var bk:Boolean,private var bq:Boolean,private var ep:Square?,private var halfmoveClock:Int=0){
- private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?,val halfmoveClock:Int,val claimedDraw:Boolean)
+ private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?,val halfmoveClock:Int,val claimedDraw:Boolean,val terminalResult:GameStatus?)
  private val undoStack=mutableListOf<Snapshot>()
  private val playedMoves=mutableListOf<String>()
  private val repetitions=mutableMapOf<String,Int>()
  private var claimedDraw=false
+ private var terminalResult:GameStatus?=null
  init { repetitions[positionKey()]=1 }
  fun history():List<String> = playedMoves.toList()
  fun undo():Boolean{
   val previous=undoStack.removeLastOrNull()?:return false
   val currentKey=positionKey();val count=(repetitions[currentKey]?:1)-1
   if(count<=0)repetitions.remove(currentKey)else repetitions[currentKey]=count
-  previous.board.copyInto(b);turn=previous.turn;wk=previous.wk;wq=previous.wq;bk=previous.bk;bq=previous.bq;ep=previous.ep;halfmoveClock=previous.halfmoveClock;claimedDraw=previous.claimedDraw
+  previous.board.copyInto(b);turn=previous.turn;wk=previous.wk;wq=previous.wq;bk=previous.bk;bq=previous.bq;ep=previous.ep;halfmoveClock=previous.halfmoveClock;claimedDraw=previous.claimedDraw;terminalResult=previous.terminalResult
   playedMoves.removeAt(playedMoves.lastIndex)
   return true
  }
@@ -24,9 +25,9 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun pieceAt(s:Square)=b[idx(s)]
  fun legalMoves(from:Square?=null):List<Move> = (0..63).flatMap{i->val p=b[i];if(p==null||side(p)!=turn) emptyList() else pseudo(sq(i))}.filter{from==null||it.from==from}.filter{m->val c=copy();c.apply(m);!c.inCheck(turn)}
  fun play(m:Move):Boolean{
-  if(claimedDraw||status() in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL))return false
+  if(terminalResult!=null||claimedDraw||status() in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL))return false
   if(m !in legalMoves(m.from))return false
-  undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock,claimedDraw)
+  undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock,claimedDraw,terminalResult)
   val suffix=m.promotion?.let{"=${it.uppercaseChar()}"}?:""
   playedMoves+="${squareName(m.from)}-${squareName(m.to)}$suffix"
   val movingPiece=pieceAt(m.from);val isCapture=m.enPassant||pieceAt(m.to)!=null
@@ -36,7 +37,18 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
  fun canClaimDraw():Boolean = !claimedDraw && status() in setOf(GameStatus.ACTIVE,GameStatus.CHECK) && ((repetitions[positionKey()]?:0)>=3 || halfmoveClock>=100)
  fun claimDraw():Boolean { if(!canClaimDraw())return false;claimedDraw=true;return true }
+ fun resign(side:Side=turn):Boolean {
+  if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
+  terminalResult=if(side==Side.WHITE)GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
+  return true
+ }
+ fun agreeDraw():Boolean {
+  if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
+  terminalResult=GameStatus.DRAW_AGREED
+  return true
+ }
  fun status():GameStatus{
+  terminalResult?.let{return it}
   val check=inCheck();val moves=legalMoves().isNotEmpty()
   if(!moves)return if(check)GameStatus.CHECKMATE else GameStatus.STALEMATE
   if(insufficientMaterial())return GameStatus.DRAW_INSUFFICIENT_MATERIAL
@@ -115,7 +127,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  }
  internal fun searchCopy():ChessGame{
   val result=ChessGame(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock)
-  result.repetitions.clear();result.repetitions.putAll(repetitions);result.claimedDraw=claimedDraw
+  result.repetitions.clear();result.repetitions.putAll(repetitions);result.claimedDraw=claimedDraw;result.terminalResult=terminalResult
   return result
  }
  private fun copy()=searchCopy()
