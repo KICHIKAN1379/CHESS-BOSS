@@ -4,10 +4,27 @@ data class Square(val row:Int,val col:Int){init{require(row in 0..7&&col in 0..7
 data class Move(val from:Square,val to:Square,val promotion:Char?=null,val enPassant:Boolean=false,val castle:Boolean=false)
 enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE}
 class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,private var wk:Boolean,private var wq:Boolean,private var bk:Boolean,private var bq:Boolean,private var ep:Square?){
+ private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?)
+ private val undoStack=mutableListOf<Snapshot>()
+ private val playedMoves=mutableListOf<String>()
+ fun history():List<String> = playedMoves.toList()
+ fun undo():Boolean{
+  val previous=undoStack.removeLastOrNull()?:return false
+  previous.board.copyInto(b);turn=previous.turn;wk=previous.wk;wq=previous.wq;bk=previous.bk;bq=previous.bq;ep=previous.ep
+  playedMoves.removeAt(playedMoves.lastIndex)
+  return true
+ }
+ private fun squareName(s:Square) = "${('a'.code+s.col).toChar()}${8-s.row}"
  companion object{fun newGame()=ChessGame(("rnbqkbnr"+"pppppppp"+".".repeat(32)+"PPPPPPPP"+"RNBQKBNR").map{if(it=='.')null else it}.toTypedArray(),Side.WHITE,true,true,true,true,null)}
  fun pieceAt(s:Square)=b[idx(s)]
  fun legalMoves(from:Square?=null):List<Move> = (0..63).flatMap{i->val p=b[i];if(p==null||side(p)!=turn) emptyList() else pseudo(sq(i))}.filter{from==null||it.from==from}.filter{m->val c=copy();c.apply(m);!c.inCheck(turn)}
- fun play(m:Move):Boolean{if(m !in legalMoves(m.from))return false;apply(m);turn=turn.opposite();return true}
+ fun play(m:Move):Boolean{
+  if(m !in legalMoves(m.from))return false
+  undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep)
+  val suffix=m.promotion?.let{"=${it.uppercaseChar()}"}?:""
+  playedMoves+="${squareName(m.from)}-${squareName(m.to)}$suffix"
+  apply(m);turn=turn.opposite();return true
+ }
  fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
  fun status():GameStatus{val check=inCheck();val moves=legalMoves().isNotEmpty();return when{moves&&check->GameStatus.CHECK;moves->GameStatus.ACTIVE;check->GameStatus.CHECKMATE;else->GameStatus.STALEMATE}}
  private fun pseudo(f:Square):List<Move>{
