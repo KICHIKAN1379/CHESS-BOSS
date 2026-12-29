@@ -101,10 +101,6 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   if(pieces.isEmpty())return true
   if(pieces.any{it.uppercaseChar()=='P'||it.uppercaseChar()=='R'||it.uppercaseChar()=='Q'})return false
   if(pieces.size==1)return pieces[0].uppercaseChar()=='B'||pieces[0].uppercaseChar()=='N'
-  if(pieces.size==2&&pieces.all{it.uppercaseChar()=='N'}){
-   val whiteKnights=pieces.count{it.isUpperCase()};val blackKnights=pieces.size-whiteKnights
-   if(whiteKnights==2&&blackKnights==0||blackKnights==2&&whiteKnights==0)return true
-  }
   if(pieces.all{it.uppercaseChar()=='B'}){
    val bishopSquares=b.indices.filter{b[it]?.uppercaseChar()=='B'}
    val colors=bishopSquares.map{(it/8+it%8)%2}.toSet()
