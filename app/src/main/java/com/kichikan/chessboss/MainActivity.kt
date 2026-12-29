@@ -219,7 +219,11 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   Spacer(Modifier.height(18.dp))
   Text(if(game.history().isEmpty())"حرکتی ثبت نشده" else game.history().takeLast(8).joinToString("   "),color=Color(0xFFB7C2CC),fontSize=12.sp)
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-   OutlinedButton(onClick={if(game.undo()){clock.switchTurn(game.turn);revision++;selected=null;promotionChoices=emptyList()}} ,enabled=game.history().isNotEmpty()){Text(if(isPersian)"بازگشت حرکت" else "Undo")}
+   OutlinedButton(onClick={
+     if(vsAi){if(game.undo()){game.undo();clock.reset()}}
+     else if(game.undo()){clock.switchTurn(game.turn)}
+     revision++;selected=null;promotionChoices=emptyList()
+    } ,enabled=if(vsAi)game.history().size>=2 else game.history().isNotEmpty()){Text(if(isPersian)"بازگشت حرکت" else "Undo")}
    OutlinedButton(onClick={selected=null}){Text(if(isPersian)"لغو انتخاب" else "Clear")}
    Button(onClick={game=ChessGame.newGame();clock.reset();clockRevision++;selected=null;promotionChoices=emptyList();revision++}){Text(if(isPersian)"شروع دوباره" else "Restart")}
   }
