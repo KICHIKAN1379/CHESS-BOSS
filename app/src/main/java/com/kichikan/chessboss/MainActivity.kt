@@ -1,6 +1,8 @@
 package com.kichikan.chessboss
 
 import android.os.Bundle
+import com.kichikan.chessboss.chess.AiDifficulty
+import com.kichikan.chessboss.chess.ChessAi
 import com.kichikan.chessboss.chess.ChessGame
 import com.kichikan.chessboss.chess.GameStatus
 import com.kichikan.chessboss.chess.Move
@@ -16,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,12 +34,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, BOARD }
+private enum class Screen { HOME, MODE, BOARD }
 
 @Composable
 private fun ChessBossApp() {
     var screen by remember { mutableStateOf(Screen.HOME) }
     var isPersian by remember { mutableStateOf(true) }
+    var vsAi by remember { mutableStateOf(false) }
+    var difficulty by remember { mutableStateOf(AiDifficulty.MEDIUM) }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -49,11 +55,21 @@ private fun ChessBossApp() {
                 Screen.HOME -> HomeScreen(
                     isPersian = isPersian,
                     onLanguageChange = { isPersian = !isPersian },
-                    onPlay = { screen = Screen.BOARD }
+                    onPlay = { screen = Screen.MODE }
+                )
+                Screen.MODE -> ModeScreen(
+                    isPersian = isPersian,
+                    difficulty = difficulty,
+                    onDifficultyChange = { difficulty = it },
+                    onLocal = { vsAi = false; screen = Screen.BOARD },
+                    onAi = { vsAi = true; screen = Screen.BOARD },
+                    onBack = { screen = Screen.HOME }
                 )
                 Screen.BOARD -> BoardScreen(
                     isPersian = isPersian,
-                    onBack = { screen = Screen.HOME }
+                    vsAi = vsAi,
+                    difficulty = difficulty,
+                    onBack = { screen = Screen.MODE }
                 )
             }
         }
@@ -116,7 +132,45 @@ private fun MenuButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
+private fun ModeScreen(
+    isPersian: Boolean,
+    difficulty: AiDifficulty,
+    onDifficultyChange: (AiDifficulty) -> Unit,
+    onLocal: () -> Unit,
+    onAi: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(if (isPersian) "انتخاب نوع بازی" else "Choose game mode", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(24.dp))
+        MenuButton(if (isPersian) "دونفره روی یک دستگاه" else "Two players on one device", onLocal)
+        Spacer(Modifier.height(18.dp))
+        Text(if (isPersian) "سطح هوش مصنوعی" else "AI difficulty", color = Color(0xFFD8B46A), fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AiDifficulty.values().forEach { level ->
+                val label = when (level) {
+                    AiDifficulty.EASY -> if (isPersian) "آسان" else "Easy"
+                    AiDifficulty.MEDIUM -> if (isPersian) "متوسط" else "Medium"
+                    AiDifficulty.HARD -> if (isPersian) "سخت" else "Hard"
+                }
+                FilterChip(
+                    selected = difficulty == level,
+                    onClick = { onDifficultyChange(level) },
+                    label = { Text(label) }
+                )
+            }
+        }
+        MenuButton(if (isPersian) "بازی با هوش مصنوعی" else "Play against AI", onAi)
+        TextButton(onClick = onBack) { Text(if (isPersian) "بازگشت" else "Back", color = Color(0xFFD8B46A)) }
+    }
+}
+
+@Composable
+private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,onBack:()->Unit){
  var game by remember { mutableStateOf(ChessGame.newGame()) }
  var selected by remember { mutableStateOf<Square?>(null) }
  var promotionChoices by remember { mutableStateOf<List<Move>>(emptyList()) }
@@ -128,9 +182,17 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
  }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
  val status=remember(revision){game.status()}
+ LaunchedEffect(revision, vsAi, game.turn, status) {
+  if(vsAi && game.turn==Side.BLACK && status!=GameStatus.CHECKMATE && status!=GameStatus.STALEMATE && clock.flaggedSide==null) {
+   val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
+   if(aiMove!=null && game.turn==Side.BLACK && game.play(aiMove)) {
+    clock.switchTurn(game.turn);clockRevision++;revision++
+   }
+  }
+ }
  val glyph=mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
  Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=onBack){Text(if(isPersian)"بازگشت" else "Back")};Spacer(Modifier.weight(1f));Text(if(isPersian)"بازی دونفره محلی" else "Local two-player",color=Color.White,fontWeight=FontWeight.Bold)}
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=onBack){Text(if(isPersian)"بازگشت" else "Back")};Spacer(Modifier.weight(1f));Text(if(vsAi){if(isPersian)"بازی با هوش مصنوعی" else "Play vs AI"}else{if(isPersian)"بازی دونفره محلی" else "Local two-player"},color=Color.White,fontWeight=FontWeight.Bold)}
   Spacer(Modifier.height(12.dp))
   val whiteTime=clock.remaining(Side.WHITE)
   val blackTime=clock.remaining(Side.BLACK)
@@ -143,11 +205,11 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
    for(r in 0..7){Row(Modifier.weight(1f)){for(c in 0..7){val s=Square(r,c);val p=game.pieceAt(s);val chosen=selected==s;val target=legal.any{it.to==s};val base=if((r+c)%2==0)Color(0xFFE7DCC7)else Color(0xFF78917D);val tile=when{chosen->Color(0xFFE8C35D);target->Color(0xFF9ABF72);else->base}
     Box(Modifier.weight(1f).fillMaxHeight().background(tile).clickable{
      val from=selected
-     if(from!=null&&clock.flaggedSide==null){val candidates=game.legalMoves(from).filter{it.to==s}
+     if(from!=null&&clock.flaggedSide==null&&(!vsAi||game.turn==Side.WHITE)){val candidates=game.legalMoves(from).filter{it.to==s}
       if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
       else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}
-       else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
-     }else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
+       else if((!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
+     }else if((!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
      Text(glyph[p]?: "",fontSize=30.sp,color=if(p?.isUpperCase()==true)Color(0xFFFAFAF5)else Color(0xFF17212B))
      if(target&&p==null)Box(Modifier.size(10.dp).background(Color(0xFF405A3D),RoundedCornerShape(50)))
