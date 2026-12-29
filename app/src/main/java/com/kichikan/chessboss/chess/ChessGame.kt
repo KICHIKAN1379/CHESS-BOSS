@@ -37,7 +37,14 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  }
  fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
  fun canClaimDraw():Boolean = !claimedDraw && status() in setOf(GameStatus.ACTIVE,GameStatus.CHECK) && ((repetitions[positionKey()]?:0)>=3 || halfmoveClock>=100)
+ fun canClaimDrawByMove(move:Move):Boolean {
+  if(claimedDraw||status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK)||move !in legalMoves(move.from))return false
+  val candidate=searchCopy()
+  if(!candidate.play(move))return false
+  return (candidate.repetitions[candidate.positionKey()]?:0)>=3 || candidate.halfmoveClock>=100
+ }
  fun claimDraw():Boolean { if(!canClaimDraw())return false;saveSnapshot();claimedDraw=true;return true }
+ fun claimDrawByMove(move:Move):Boolean { if(!canClaimDrawByMove(move))return false;saveSnapshot();claimedDraw=true;return true }
  fun resign(side:Side=turn):Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
   saveSnapshot();terminalResult=if(side==Side.WHITE)GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
