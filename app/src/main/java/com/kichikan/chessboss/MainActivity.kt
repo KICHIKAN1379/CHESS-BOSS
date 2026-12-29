@@ -175,7 +175,8 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  var selected by remember { mutableStateOf<Square?>(null) }
  var promotionChoices by remember { mutableStateOf<List<Move>>(emptyList()) }
  var revision by remember { mutableIntStateOf(0) }
- val clock=remember { com.kichikan.chessboss.chess.ChessClock() }
+ val clock=remember { com.kichikan.chessboss.chess.ChessClock().apply { start(Side.WHITE) } }
+ val clockHistory=remember { mutableStateListOf<com.kichikan.chessboss.chess.ChessClock.State>() }
  var clockRevision by remember { mutableIntStateOf(0) }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
  val status=remember(revision){game.status()}
@@ -185,8 +186,10 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  LaunchedEffect(revision, vsAi, game.turn, status) {
   if(vsAi && game.turn==Side.BLACK && status !in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_CLAIMED,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL) && clock.flaggedSide==null) {
    val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
-   if(aiMove!=null && game.turn==Side.BLACK && game.play(aiMove)) {
-    clock.switchTurn(game.turn);clockRevision++;revision++
+   if(aiMove!=null && game.turn==Side.BLACK) {
+    clockHistory.add(clock.snapshot())
+    if(game.play(aiMove)) { clock.switchTurn(game.turn);clockRevision++;revision++ }
+    else clockHistory.removeAt(clockHistory.lastIndex)
    }
   }
  }
@@ -207,7 +210,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
      val from=selected
      if(from!=null&&clock.flaggedSide==null&&(status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)){val candidates=game.legalMoves(from).filter{it.to==s}
       if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
-      else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}
+      else {val move=candidates.firstOrNull();if(move!=null){clockHistory.add(clock.snapshot());if(game.play(move)){clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}else clockHistory.removeAt(clockHistory.lastIndex)}
        else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
      }else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
@@ -221,12 +224,12 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
    if(game.canClaimDraw()) OutlinedButton(onClick={if(game.claimDraw()){revision++;selected=null;promotionChoices=emptyList()}}){Text(if(isPersian)"اعلام تساوی" else "Claim draw")}
    OutlinedButton(onClick={
-     if(vsAi){if(game.undo()){game.undo();clock.reset()}}
-     else if(game.undo()){clock.switchTurn(game.turn)}
+     if(vsAi){if(game.undo()){game.undo();if(clockHistory.size>=2){val state=clockHistory[clockHistory.size-2];repeat(2){clockHistory.removeAt(clockHistory.lastIndex)};clock.restore(state)}else{clock.reset();clock.start(game.turn)}}}
+     else if(game.undo()){if(clockHistory.isNotEmpty())clock.restore(clockHistory.removeAt(clockHistory.lastIndex))else clock.switchTurn(game.turn)}
      revision++;selected=null;promotionChoices=emptyList()
     } ,enabled=if(vsAi)game.history().size>=2 else game.history().isNotEmpty()){Text(if(isPersian)"بازگشت حرکت" else "Undo")}
    OutlinedButton(onClick={selected=null}){Text(if(isPersian)"لغو انتخاب" else "Clear")}
-   Button(onClick={game=ChessGame.newGame();clock.reset();clockRevision++;selected=null;promotionChoices=emptyList();revision++}){Text(if(isPersian)"شروع دوباره" else "Restart")}
+   Button(onClick={game=ChessGame.newGame();clock.reset();clock.start(Side.WHITE);clockHistory.clear();clockRevision++;selected=null;promotionChoices=emptyList();revision++}){Text(if(isPersian)"شروع دوباره" else "Restart")}
   }
   Spacer(Modifier.height(10.dp))
   Text(if(isPersian)"برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن." else "Select a piece, then tap its destination.",color=Color(0xFFB7C2CC),fontSize=13.sp)
@@ -238,7 +241,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
    title={Text(if(isPersian)"مهرهٔ ارتقا را انتخاب کن" else "Choose promotion piece")},
    text={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
     promotionChoices.forEach{move->TextButton(onClick={
-     if(game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null};promotionChoices=emptyList()
+     clockHistory.add(clock.snapshot());if(game.play(move)){clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}else clockHistory.removeAt(clockHistory.lastIndex);promotionChoices=emptyList()
     }){Text(symbols[move.promotion]?: "?",fontSize=30.sp)}}
    }},
    confirmButton={TextButton(onClick={promotionChoices=emptyList()}){Text(if(isPersian)"انصراف" else "Cancel")}}
