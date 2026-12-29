@@ -205,11 +205,11 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
    for(r in 0..7){Row(Modifier.weight(1f)){for(c in 0..7){val s=Square(r,c);val p=game.pieceAt(s);val chosen=selected==s;val target=legal.any{it.to==s};val base=if((r+c)%2==0)Color(0xFFE7DCC7)else Color(0xFF78917D);val tile=when{chosen->Color(0xFFE8C35D);target->Color(0xFF9ABF72);else->base}
     Box(Modifier.weight(1f).fillMaxHeight().background(tile).clickable{
      val from=selected
-     if(from!=null&&clock.flaggedSide==null&&(!vsAi||game.turn==Side.WHITE)){val candidates=game.legalMoves(from).filter{it.to==s}
+     if(from!=null&&clock.flaggedSide==null&&(status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)){val candidates=game.legalMoves(from).filter{it.to==s}
       if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
       else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}
-       else if((!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
-     }else if((!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
+       else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
+     }else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
      Text(glyph[p]?: "",fontSize=30.sp,color=if(p?.isUpperCase()==true)Color(0xFFFAFAF5)else Color(0xFF17212B))
      if(target&&p==null)Box(Modifier.size(10.dp).background(Color(0xFF405A3D),RoundedCornerShape(50)))
