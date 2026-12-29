@@ -161,6 +161,20 @@ class ChessGameTest{
   assertEquals(GameStatus.DRAW_INSUFFICIENT_MATERIAL,g.status())
   assertFalse(g.finishOnTime(Side.WHITE))
  }
+ @Test fun timeoutIsDrawWhenOnlyFlaggedSideHasMatingMaterial(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.DRAW_TIMEOUT,g.status())
+ }
+
+ @Test fun timeoutCanBeWonByMinorPieceWhenFlaggedSideHasMaterialToAssist(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='B';b[8]='p'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
+ }
+
  @Test fun timeoutAwardsWinWhenOpponentCanMate(){
   val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
