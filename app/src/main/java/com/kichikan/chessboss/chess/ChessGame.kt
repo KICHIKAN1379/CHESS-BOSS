@@ -53,6 +53,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  }
  fun finishOnTime(flaggedSide:Side):Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
+  saveSnapshot()
   terminalResult=if(insufficientMaterial())GameStatus.DRAW_TIMEOUT
    else if(flaggedSide==Side.WHITE)GameStatus.TIMEOUT_WHITE else GameStatus.TIMEOUT_BLACK
   return true
