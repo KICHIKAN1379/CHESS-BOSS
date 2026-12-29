@@ -41,7 +41,7 @@ class ChessGameTest{
   assertTrue(g.undo())
   assertEquals(Side.BLACK,g.turn)
   assertTrue(g.play(Move(Square(1,3),Square(3,3))))
-  assertTrue(g.legalMoves(Square(4,4)).any{it.to==Square(3,3)&&it.enPassant})
+  assertTrue(g.legalMoves(Square(4,4)).any{it.to==Square(2,3)&&it.enPassant})
  }
  @Test fun detectsThreefoldRepetition(){
   val g=ChessGame.newGame()
