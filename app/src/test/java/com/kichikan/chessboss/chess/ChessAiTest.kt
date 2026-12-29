@@ -1,9 +1,51 @@
 package com.kichikan.chessboss.chess
 
 import org.junit.Assert.*
+import java.util.concurrent.CancellationException
 import org.junit.Test
 
 class ChessAiTest {
+    @Test fun returnsALegalFallbackWhenSearchBudgetExpires() {
+        val game = ChessGame.newGame()
+
+        val move = ChessAi().chooseMove(
+            game,
+            AiDifficulty.HARD,
+            timeBudgetMillis = 1
+        )
+
+        assertNotNull(move)
+        assertTrue(move in game.legalMoves())
+        assertTrue(game.history().isEmpty())
+    }
+
+    @Test fun cancelledSearchThrowsAndDoesNotChangeOriginalGame() {
+        val game = ChessGame.newGame()
+        val beforeTurn = game.turn
+        val beforeHistory = game.history()
+        val beforeBoard = (0..7).flatMap { row ->
+            (0..7).map { col -> game.pieceAt(Square(row, col)) }
+        }
+
+        try {
+            ChessAi().chooseMove(
+                game,
+                AiDifficulty.HARD,
+                isCancelled = { true }
+            )
+            fail("Expected cancelled AI search to stop")
+        } catch (_: CancellationException) {
+            // Expected: cancellation must propagate to the calling coroutine.
+        }
+
+        val afterBoard = (0..7).flatMap { row ->
+            (0..7).map { col -> game.pieceAt(Square(row, col)) }
+        }
+        assertEquals(beforeBoard, afterBoard)
+        assertEquals(beforeTurn, game.turn)
+        assertEquals(beforeHistory, game.history())
+    }
+
     @Test fun returnsALegalMoveForEachDifficulty() {
         for (difficulty in AiDifficulty.values()) {
             val game = ChessGame.newGame()
