@@ -1,0 +1,51 @@
+package com.kichikan.chessboss.chess
+enum class Side { WHITE, BLACK; fun opposite()=if(this==WHITE) BLACK else WHITE }
+data class Square(val row:Int,val col:Int){init{require(row in 0..7&&col in 0..7)}}
+data class Move(val from:Square,val to:Square,val promotion:Char?=null,val enPassant:Boolean=false,val castle:Boolean=false)
+enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE}
+class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,private var wk:Boolean,private var wq:Boolean,private var bk:Boolean,private var bq:Boolean,private var ep:Square?){
+ companion object{fun newGame()=ChessGame(("rnbqkbnr"+"pppppppp"+".".repeat(32)+"PPPPPPPP"+"RNBQKBNR").map{if(it=='.')null else it}.toTypedArray(),Side.WHITE,true,true,true,true,null)}
+ fun pieceAt(s:Square)=b[idx(s)]
+ fun legalMoves(from:Square?=null):List<Move> = (0..63).flatMap{i->val p=b[i];if(p==null||side(p)!=turn) emptyList() else pseudo(sq(i))}.filter{from==null||it.from==from}.filter{m->val c=copy();c.apply(m);!c.inCheck(turn)}
+ fun play(m:Move):Boolean{if(m !in legalMoves(m.from))return false;apply(m);turn=turn.opposite();return true}
+ fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
+ fun status():GameStatus{val check=inCheck();val moves=legalMoves().isNotEmpty();return when{moves&&check->GameStatus.CHECK;moves->GameStatus.ACTIVE;check->GameStatus.CHECKMATE;else->GameStatus.STALEMATE}}
+ private fun pseudo(f:Square):List<Move>{
+  val p=b[idx(f)]?:return emptyList();val side=side(p);val out=mutableListOf<Move>()
+  fun add(r:Int,c:Int,promo:Char?=null,pass:Boolean=false,castle:Boolean=false){if(r !in 0..7||c !in 0..7)return;val t=b[r*8+c];if((t==null||side(t)!=side)&&t?.uppercaseChar()!='K')out+=Move(f,Square(r,c),promo,pass,castle)}
+  when(p.uppercaseChar()){
+   'P'->{val d=if(side==Side.WHITE)-1 else 1;val start=if(side==Side.WHITE)6 else 1;val last=if(side==Side.WHITE)0 else 7;val r=f.row+d
+    if(r in 0..7&&b[r*8+f.col]==null){if(r==last)"QRBN".forEach{add(r,f.col,if(side==Side.WHITE)it else it.lowercaseChar())}else{add(r,f.col);val rr=f.row+2*d;if(f.row==start&&b[rr*8+f.col]==null)add(rr,f.col)}}
+    for(dc in listOf(-1,1)){val rr=f.row+d;val cc=f.col+dc;if(rr in 0..7&&cc in 0..7){val t=b[rr*8+cc];if(t!=null&&side(t)!=side&&t.uppercaseChar()!='K'){if(rr==last)"QRBN".forEach{add(rr,cc,if(side==Side.WHITE)it else it.lowercaseChar())}else add(rr,cc)}else if(ep==Square(rr,cc))add(rr,cc,pass=true)}}
+   }
+   'N'->listOf(-2 to -1,-2 to 1,-1 to -2,-1 to 2,1 to -2,1 to 2,2 to -1,2 to 1).forEach{add(f.row+it.first,f.col+it.second)}
+   'B','R','Q'->{val dirs=when(p.uppercaseChar()){'B'->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1);'R'->listOf(-1 to 0,1 to 0,0 to -1,0 to 1);else->listOf(-1 to -1,-1 to 1,1 to -1,1 to 1,-1 to 0,1 to 0,0 to -1,0 to 1)}
+    dirs.forEach{(dr,dc)->var r=f.row+dr;var c=f.col+dc;while(r in 0..7&&c in 0..7){val t=b[r*8+c];if(t==null)add(r,c)else{if(side(t)!=side)add(r,c);break};r+=dr;c+=dc}}
+   }
+   'K'->{for(dr in -1..1)for(dc in -1..1)if(dr!=0||dc!=0)add(f.row+dr,f.col+dc);val home=if(side==Side.WHITE)7 else 0;val kr=if(side==Side.WHITE)wk else bk;val qr=if(side==Side.WHITE)wq else bq
+    if(f==Square(home,4)&&!inCheck(side)){val rook=if(side==Side.WHITE)'R' else 'r'
+     if(kr&&b[home*8+5]==null&&b[home*8+6]==null&&b[home*8+7]==rook&&!attacked(Square(home,5),side.opposite())&&!attacked(Square(home,6),side.opposite()))add(home,6,castle=true)
+     if(qr&&b[home*8+1]==null&&b[home*8+2]==null&&b[home*8+3]==null&&b[home*8]==rook&&!attacked(Square(home,3),side.opposite())&&!attacked(Square(home,2),side.opposite()))add(home,2,castle=true)
+    }
+   }
+  };return out
+ }
+ private fun attacked(t:Square,by:Side):Boolean{for(i in 0..63){val p=b[i]?:continue;if(side(p)!=by)continue;val f=sq(i);val dr=t.row-f.row;val dc=t.col-f.col
+  when(p.uppercaseChar()){
+   'P'->if(dr==(if(by==Side.WHITE)-1 else 1)&&kotlin.math.abs(dc)==1)return true
+   'N'->if((kotlin.math.abs(dr)==2&&kotlin.math.abs(dc)==1)||(kotlin.math.abs(dr)==1&&kotlin.math.abs(dc)==2))return true
+   'K'->if(maxOf(kotlin.math.abs(dr),kotlin.math.abs(dc))==1)return true
+   'B','R','Q'->{val diag=kotlin.math.abs(dr)==kotlin.math.abs(dc)&&dr!=0;val straight=(dr==0) xor (dc==0);val match=when(p.uppercaseChar()){'B'->diag;'R'->straight;else->diag||straight}
+    if(match){val sr=dr.compareTo(0);val sc=dc.compareTo(0);var r=f.row+sr;var c=f.col+sc;var clear=true;while(r!=t.row||c!=t.col){if(b[r*8+c]!=null){clear=false;break};r+=sr;c+=sc};if(clear)return true}}
+  }
+ };return false}
+ private fun apply(m:Move){val fi=idx(m.from);val ti=idx(m.to);val p=b[fi]?:return;if(m.enPassant)b[m.from.row*8+m.to.col]=null;b[fi]=null;b[ti]=m.promotion?:p
+  if(m.castle){val r=m.from.row;if(m.to.col==6){b[r*8+5]=b[r*8+7];b[r*8+7]=null}else{b[r*8+3]=b[r*8];b[r*8]=null}}
+  if(p=='K'){wk=false;wq=false};if(p=='k'){bk=false;bq=false};if(m.from==Square(7,0)||m.to==Square(7,0))wq=false;if(m.from==Square(7,7)||m.to==Square(7,7))wk=false;if(m.from==Square(0,0)||m.to==Square(0,0))bq=false;if(m.from==Square(0,7)||m.to==Square(0,7))bk=false
+  ep=if(p.uppercaseChar()=='P'&&kotlin.math.abs(m.to.row-m.from.row)==2)Square((m.to.row+m.from.row)/2,m.from.col)else null
+ }
+ private fun copy()=ChessGame(b.copyOf(),turn,wk,wq,bk,bq,ep)
+ private fun side(p:Char)=if(p.isUpperCase())Side.WHITE else Side.BLACK
+ private fun idx(s:Square)=s.row*8+s.col
+ private fun sq(i:Int)=Square(i/8,i%8)
+}
