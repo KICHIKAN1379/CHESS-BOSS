@@ -135,8 +135,8 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
   val whiteTime=clock.remaining(Side.WHITE)
   val blackTime=clock.remaining(Side.BLACK)
   fun formatTime(ms:Long)="${ms/60000}:${((ms%60000)/1000).toString().padStart(2,'0')}"
-  Text("سفید  ${formatTime(whiteTime)}     |     سیاه  ${formatTime(blackTime)}",color=if(clock.flaggedSide!=null)Color(0xFFFF8A80)else Color(0xFFB7C2CC),fontSize=16.sp,fontWeight=FontWeight.Bold)
-  if(clock.flaggedSide!=null) Text(if(clock.flaggedSide==Side.WHITE)"زمان سفید تمام شد" else "زمان سیاه تمام شد",color=Color(0xFFFF8A80))
+  Text((if(isPersian)"سفید  ${formatTime(whiteTime)}     |     سیاه  ${formatTime(blackTime)}" else "White  ${formatTime(whiteTime)}     |     Black  ${formatTime(blackTime)}") + if(clockTick>=0) "" else "",color=if(clock.flaggedSide!=null)Color(0xFFFF8A80)else Color(0xFFB7C2CC),fontSize=16.sp,fontWeight=FontWeight.Bold)
+  if(clock.flaggedSide!=null) Text(if(isPersian){if(clock.flaggedSide==Side.WHITE)"زمان سفید تمام شد" else "زمان سیاه تمام شد"}else{if(clock.flaggedSide==Side.WHITE)"White ran out of time" else "Black ran out of time"},color=Color(0xFFFF8A80))
   Text(when(status){GameStatus.CHECK->if(isPersian)"کیش!" else "Check!";GameStatus.CHECKMATE->if(isPersian)"کیش و مات" else "Checkmate";GameStatus.STALEMATE->if(isPersian)"پات؛ مساوی" else "Stalemate";else->if(game.turn==Side.WHITE){if(isPersian)"نوبت سفید" else "White to move"}else{if(isPersian)"نوبت سیاه" else "Black to move"}},color=if(status==GameStatus.CHECK||status==GameStatus.CHECKMATE)Color(0xFFFF8A80)else Color(0xFFD8B46A),fontSize=18.sp,fontWeight=FontWeight.Bold)
   Spacer(Modifier.height(16.dp))
   Column(Modifier.fillMaxWidth().aspectRatio(1f)){
