@@ -42,4 +42,12 @@ class ChessAiTest {
         val game = ChessGame(board.toTypedArray(), Side.BLACK, false, false, false, false, null)
         assertNull(ChessAi().chooseMove(game, AiDifficulty.EASY))
     }
+    @Test fun doesNotMoveAfterInsufficientMaterialDraw() {
+        val board = MutableList<Char?>(64) { null }
+        board[60] = 'K'
+        board[4] = 'k'
+        val game = ChessGame(board.toTypedArray(), Side.WHITE, false, false, false, false, null)
+        assertNull(ChessAi().chooseMove(game, AiDifficulty.EASY))
+    }
+
 }
