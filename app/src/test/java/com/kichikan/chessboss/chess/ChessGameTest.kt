@@ -124,4 +124,26 @@ class ChessGameTest{
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
   assertEquals(GameStatus.DRAW_INSUFFICIENT_MATERIAL,g.status())
  }
+
+ @Test fun resignationEndsGameAndRejectsFurtherMoves(){
+  val g=ChessGame.newGame()
+  assertTrue(g.resign(Side.WHITE))
+  assertEquals(GameStatus.RESIGNED_WHITE,g.status())
+  assertFalse(g.play(Move(Square(6,4),Square(4,4))))
+ }
+ @Test fun agreedDrawEndsGameAndCanBeUndone(){
+  val g=ChessGame.newGame()
+  assertTrue(g.play(Move(Square(6,4),Square(4,4))))
+  assertTrue(g.agreeDraw())
+  assertEquals(GameStatus.DRAW_AGREED,g.status())
+  assertFalse(g.play(Move(Square(1,4),Square(3,4))))
+  assertTrue(g.undo())
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
+ @Test fun resignationCanBeUndone(){
+  val g=ChessGame.newGame()
+  assertTrue(g.resign(Side.WHITE))
+  assertTrue(g.undo())
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
 }
