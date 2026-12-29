@@ -1,6 +1,13 @@
 package com.kichikan.chessboss.chess
 
 class ChessClock(initialMillis: Long = 10 * 60 * 1000L) {
+    data class State(
+        val whiteMillis: Long,
+        val blackMillis: Long,
+        val activeSide: Side?,
+        val isRunning: Boolean,
+        val flaggedSide: Side?
+    )
     private val startingMillis = initialMillis.coerceAtLeast(0L)
     private var whiteMillis = startingMillis
     private var blackMillis = startingMillis
@@ -11,6 +18,16 @@ class ChessClock(initialMillis: Long = 10 * 60 * 1000L) {
         private set
     var flaggedSide: Side? = null
         private set
+
+    fun snapshot() = State(whiteMillis, blackMillis, activeSide, isRunning, flaggedSide)
+
+    fun restore(state: State) {
+        whiteMillis = state.whiteMillis.coerceAtLeast(0L)
+        blackMillis = state.blackMillis.coerceAtLeast(0L)
+        activeSide = state.activeSide
+        isRunning = state.isRunning && state.flaggedSide == null
+        flaggedSide = state.flaggedSide
+    }
 
     fun remaining(side: Side): Long =
         if (side == Side.WHITE) whiteMillis else blackMillis
