@@ -1,0 +1,45 @@
+package com.kichikan.chessboss.chess
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ChessAiTest {
+    @Test fun returnsALegalMoveForEachDifficulty() {
+        for (difficulty in AiDifficulty.values()) {
+            val game = ChessGame.newGame()
+            val move = ChessAi().chooseMove(game, difficulty)
+            assertNotNull("Expected a move for $difficulty", move)
+            assertTrue(move in game.legalMoves())
+        }
+    }
+
+    @Test fun searchDoesNotChangeThePositionOrMoveHistory() {
+        val game = ChessGame.newGame()
+        game.play(Move(Square(6, 4), Square(4, 4)))
+        game.play(Move(Square(1, 4), Square(3, 4)))
+        val beforeBoard = (0..7).flatMap { row ->
+            (0..7).map { col -> game.pieceAt(Square(row, col)) }
+        }
+        val beforeTurn = game.turn
+        val beforeHistory = game.history()
+
+        val move = ChessAi().chooseMove(game, AiDifficulty.MEDIUM)
+
+        val afterBoard = (0..7).flatMap { row ->
+            (0..7).map { col -> game.pieceAt(Square(row, col)) }
+        }
+        assertNotNull(move)
+        assertEquals(beforeBoard, afterBoard)
+        assertEquals(beforeTurn, game.turn)
+        assertEquals(beforeHistory, game.history())
+    }
+
+    @Test fun returnsNullWhenThereAreNoLegalMoves() {
+        val board = MutableList<Char?>(64) { null }
+        board[0] = 'k'
+        board[10] = 'Q'
+        board[18] = 'K'
+        val game = ChessGame(board.toTypedArray(), Side.BLACK, false, false, false, false, null)
+        assertNull(ChessAi().chooseMove(game, AiDifficulty.EASY))
+    }
+}
