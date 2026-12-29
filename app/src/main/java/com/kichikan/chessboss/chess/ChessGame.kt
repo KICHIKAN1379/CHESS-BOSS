@@ -54,7 +54,8 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun finishOnTime(flaggedSide:Side):Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
   saveSnapshot()
-  terminalResult=if(insufficientMaterial())GameStatus.DRAW_TIMEOUT
+  val winningSide=flaggedSide.opposite()
+  terminalResult=if(!canPossiblyMate(winningSide))GameStatus.DRAW_TIMEOUT
    else if(flaggedSide==Side.WHITE)GameStatus.TIMEOUT_WHITE else GameStatus.TIMEOUT_BLACK
   return true
  }
@@ -95,6 +96,21 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
    if(!candidate.inCheck(turn))return target
   }
   return null
+ }
+ private fun canPossiblyMate(side:Side):Boolean {
+  val ownPieces=b.indices.mapNotNull{i->b[i]?.takeIf{pieceSide(it)==side}?.let{it to sq(i)}}
+   .filter{it.first.uppercaseChar()!='K'}
+  val opposingPieces=b.filterNotNull().filter{pieceSide(it)==side.opposite()&&it.uppercaseChar()!='K'}
+  if(ownPieces.isEmpty())return false
+  if(ownPieces.any{it.first.uppercaseChar() in setOf('P','R','Q')})return true
+  val bishops=ownPieces.filter{it.first.uppercaseChar()=='B'}
+  val knights=ownPieces.count{it.first.uppercaseChar()=='N'}
+  if(bishops.isNotEmpty()&&knights>0)return true
+  if(knights>=2)return true
+  if(bishops.map{(_,square)->(square.row+square.col)%2}.toSet().size>=2)return true
+  // A lone minor piece cannot mate a bare king, but opposing material can
+  // participate in a legal mating position (for example by blocking an escape).
+  return opposingPieces.isNotEmpty()
  }
  private fun insufficientMaterial():Boolean{
   val pieces=b.filterNotNull().filter{it.uppercaseChar()!='K'}
@@ -148,6 +164,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   return result
  }
  private fun copy()=searchCopy()
+ private fun pieceSide(p:Char)=if(p.isUpperCase())Side.WHITE else Side.BLACK
  private fun side(p:Char)=if(p.isUpperCase())Side.WHITE else Side.BLACK
  private fun idx(s:Square)=s.row*8+s.col
  private fun sq(i:Int)=Square(i/8,i%8)
