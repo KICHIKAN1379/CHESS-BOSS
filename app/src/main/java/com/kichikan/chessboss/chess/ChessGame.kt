@@ -73,6 +73,11 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   if(claimedDraw)return GameStatus.DRAW_CLAIMED
   return if(check)GameStatus.CHECK else GameStatus.ACTIVE
  }
+ internal fun searchPositionKey():String = buildString {
+  append(positionKey()).append("|hm=").append(halfmoveClock)
+  append("|rep=")
+  repetitions.toSortedMap().forEach{(key,count)->append(key).append(':').append(count).append(';')}
+ }
  private fun positionKey():String = buildString {
   b.forEach{append(it?:'.')}
   append('|').append(turn)
