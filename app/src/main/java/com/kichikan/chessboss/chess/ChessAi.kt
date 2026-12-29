@@ -19,7 +19,7 @@ class ChessAi {
 
     fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
         val position = game.searchCopy()
-        if (position.status() in setOf(GameStatus.CHECKMATE, GameStatus.STALEMATE, GameStatus.RESIGNED_WHITE, GameStatus.RESIGNED_BLACK, GameStatus.DRAW_AGREED, GameStatus.DRAW_CLAIMED, GameStatus.DRAW_FIVEFOLD_REPETITION, GameStatus.DRAW_SEVENTY_FIVE_MOVE, GameStatus.DRAW_INSUFFICIENT_MATERIAL)) return null
+        if (position.status() in setOf(GameStatus.CHECKMATE, GameStatus.STALEMATE, GameStatus.RESIGNED_WHITE, GameStatus.RESIGNED_BLACK, GameStatus.TIMEOUT_WHITE, GameStatus.TIMEOUT_BLACK, GameStatus.DRAW_TIMEOUT, GameStatus.DRAW_AGREED, GameStatus.DRAW_CLAIMED, GameStatus.DRAW_FIVEFOLD_REPETITION, GameStatus.DRAW_SEVENTY_FIVE_MOVE, GameStatus.DRAW_INSUFFICIENT_MATERIAL)) return null
         val aiSide = position.turn
         val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
@@ -53,7 +53,7 @@ class ChessAi {
         if (status == GameStatus.CHECKMATE) {
             return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
         }
-        if (status == GameStatus.STALEMATE || status == GameStatus.RESIGNED_WHITE || status == GameStatus.RESIGNED_BLACK || status == GameStatus.DRAW_AGREED || status == GameStatus.DRAW_CLAIMED || status == GameStatus.DRAW_FIVEFOLD_REPETITION || status == GameStatus.DRAW_SEVENTY_FIVE_MOVE || status == GameStatus.DRAW_INSUFFICIENT_MATERIAL) return 0
+        if (status == GameStatus.STALEMATE || status == GameStatus.RESIGNED_WHITE || status == GameStatus.RESIGNED_BLACK || status == GameStatus.TIMEOUT_WHITE || status == GameStatus.TIMEOUT_BLACK || status == GameStatus.DRAW_TIMEOUT || status == GameStatus.DRAW_AGREED || status == GameStatus.DRAW_CLAIMED || status == GameStatus.DRAW_FIVEFOLD_REPETITION || status == GameStatus.DRAW_SEVENTY_FIVE_MOVE || status == GameStatus.DRAW_INSUFFICIENT_MATERIAL) return 0
         if (depth <= 0) return evaluate(game, aiSide)
 
         val maximizing = game.turn == aiSide
