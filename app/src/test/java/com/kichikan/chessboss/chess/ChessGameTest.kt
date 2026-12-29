@@ -169,7 +169,7 @@ class ChessGameTest{
  }
 
  @Test fun timeoutCanBeWonByMinorPieceWhenFlaggedSideHasMaterialToAssist(){
-  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='B';b[8]='p'
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='b';b[8]='P'
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
   assertTrue(g.finishOnTime(Side.WHITE))
   assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
