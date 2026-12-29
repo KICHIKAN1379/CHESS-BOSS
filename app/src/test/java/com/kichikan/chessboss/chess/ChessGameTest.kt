@@ -22,5 +22,26 @@ class ChessGameTest{
   assertEquals(4,promotions.size)
   assertTrue(promotions.any{it.promotion=='Q'})
  }
-
+ @Test fun recordsMovesAndUndoRestoresBoardAndTurn(){
+  val g=ChessGame.newGame()
+  val first=Move(Square(6,4),Square(4,4))
+  assertTrue(g.play(first))
+  assertEquals(listOf("e2-e4"),g.history())
+  assertTrue(g.undo())
+  assertNull(g.pieceAt(Square(6,4)))
+  assertEquals('P',g.pieceAt(Square(6,4)))
+  assertNull(g.pieceAt(Square(4,4)))
+  assertEquals(Side.WHITE,g.turn)
+  assertTrue(g.history().isEmpty())
+  assertFalse(g.undo())
+ }
+ @Test fun undoRestoresCastlingRightsAndEnPassantState(){
+  val g=ChessGame.newGame()
+  assertTrue(g.play(Move(Square(6,4),Square(4,4))))
+  assertTrue(g.play(Move(Square(1,0),Square(2,0))))
+  assertTrue(g.undo())
+  assertEquals(Side.BLACK,g.turn)
+  assertTrue(g.play(Move(Square(1,3),Square(3,3))))
+  assertTrue(g.legalMoves(Square(4,4)).any{it.to==Square(3,3)&&it.enPassant})
+ }
 }
