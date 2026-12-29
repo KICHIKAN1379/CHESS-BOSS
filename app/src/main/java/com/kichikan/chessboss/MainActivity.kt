@@ -175,12 +175,18 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  var selected by remember { mutableStateOf<Square?>(null) }
  var promotionChoices by remember { mutableStateOf<List<Move>>(emptyList()) }
  var actionDialog by remember { mutableStateOf<String?>(null) }
+ var pendingClaimMove by remember { mutableStateOf<Move?>(null) }
  var revision by remember { mutableIntStateOf(0) }
  val clock=remember { com.kichikan.chessboss.chess.ChessClock().apply { start(Side.WHITE) } }
  val clockHistory=remember { mutableStateListOf<com.kichikan.chessboss.chess.ChessClock.State>() }
  var clockRevision by remember { mutableIntStateOf(0) }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
  val status=remember(revision){game.status()}
+ fun commitMove(move:Move){
+  clockHistory.add(clock.snapshot())
+  if(game.play(move)){clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}
+  else clockHistory.removeAt(clockHistory.lastIndex)
+ }
  LaunchedEffect(clock,status) {
   while(true) { delay(1000); if(status==GameStatus.ACTIVE||status==GameStatus.CHECK){clock.advance(1000);clockRevision++;clock.flaggedSide?.let{if(game.finishOnTime(it))revision++}} }
  }
@@ -211,7 +217,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
      val from=selected
      if(from!=null&&clock.flaggedSide==null&&(status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)){val candidates=game.legalMoves(from).filter{it.to==s}
       if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
-      else {val move=candidates.firstOrNull();if(move!=null){clockHistory.add(clock.snapshot());if(game.play(move)){clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}else clockHistory.removeAt(clockHistory.lastIndex)}
+      else {val move=candidates.firstOrNull();if(move!=null){if(game.canClaimDrawByMove(move))pendingClaimMove=move else commitMove(move)}
        else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
      }else if((status==GameStatus.ACTIVE||status==GameStatus.CHECK)&&(!vsAi||game.turn==Side.WHITE)&&p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
@@ -239,6 +245,18 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   Spacer(Modifier.height(10.dp))
   Text(if(isPersian)"برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن." else "Select a piece, then tap its destination.",color=Color(0xFFB7C2CC),fontSize=13.sp)
  }
+ if(pendingClaimMove!=null){
+  val intended=pendingClaimMove!!
+  AlertDialog(
+   onDismissRequest={pendingClaimMove=null},
+   title={Text(if(isPersian)"امکان اعلام تساوی" else "Draw claim available")},
+   text={Text(if(isPersian)"این حرکت باعث می‌شود شرایط قانونی اعلام تساوی برقرار شود. می‌توانی تساوی را اعلام کنی یا حرکت را اجرا کنی." else "This intended move makes a draw claim valid. You may claim the draw or play the move.")},
+   confirmButton={Row{
+    TextButton(onClick={if(game.claimDrawByMove(intended)){revision++;selected=null;promotionChoices=emptyList()};pendingClaimMove=null}){Text(if(isPersian)"اعلام تساوی" else "Claim draw")}
+    TextButton(onClick={commitMove(intended);pendingClaimMove=null}){Text(if(isPersian)"اجرای حرکت" else "Play move")}
+   }}
+  )
+ }
  if(actionDialog!=null){
   val resigning=actionDialog=="resign"
   AlertDialog(
@@ -259,7 +277,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
    title={Text(if(isPersian)"مهرهٔ ارتقا را انتخاب کن" else "Choose promotion piece")},
    text={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
     promotionChoices.forEach{move->TextButton(onClick={
-     clockHistory.add(clock.snapshot());if(game.play(move)){clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}else clockHistory.removeAt(clockHistory.lastIndex);promotionChoices=emptyList()
+     if(game.canClaimDrawByMove(move))pendingClaimMove=move else commitMove(move);promotionChoices=emptyList()
     }){Text(symbols[move.promotion]?: "?",fontSize=30.sp)}}
    }},
    confirmButton={TextButton(onClick={promotionChoices=emptyList()}){Text(if(isPersian)"انصراف" else "Cancel")}}
