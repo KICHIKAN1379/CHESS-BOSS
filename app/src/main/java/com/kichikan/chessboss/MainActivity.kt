@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -120,21 +121,31 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
  var selected by remember { mutableStateOf<Square?>(null) }
  var promotionChoices by remember { mutableStateOf<List<Move>>(emptyList()) }
  var revision by remember { mutableIntStateOf(0) }
+ val clock=remember { com.kichikan.chessboss.chess.ChessClock() }
+ var clockRevision by remember { mutableIntStateOf(0) }
+ LaunchedEffect(clock) {
+  while(true) { delay(1000); clock.advance(1000); clockRevision++ }
+ }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
  val status=remember(revision){game.status()}
  val glyph=mapOf('K' to "♔",'Q' to "♕",'R' to "♖",'B' to "♗",'N' to "♘",'P' to "♙",'k' to "♚",'q' to "♛",'r' to "♜",'b' to "♝",'n' to "♞",'p' to "♟")
  Column(Modifier.fillMaxSize().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=onBack){Text(if(isPersian)"بازگشت" else "Back")};Spacer(Modifier.weight(1f));Text(if(isPersian)"بازی دونفره محلی" else "Local two-player",color=Color.White,fontWeight=FontWeight.Bold)}
   Spacer(Modifier.height(12.dp))
+  val whiteTime=clock.remaining(Side.WHITE)
+  val blackTime=clock.remaining(Side.BLACK)
+  fun formatTime(ms:Long)="${ms/60000}:${((ms%60000)/1000).toString().padStart(2,'0')}"
+  Text("سفید  ${formatTime(whiteTime)}     |     سیاه  ${formatTime(blackTime)}",color=if(clock.flaggedSide!=null)Color(0xFFFF8A80)else Color(0xFFB7C2CC),fontSize=16.sp,fontWeight=FontWeight.Bold)
+  if(clock.flaggedSide!=null) Text(if(clock.flaggedSide==Side.WHITE)"زمان سفید تمام شد" else "زمان سیاه تمام شد",color=Color(0xFFFF8A80))
   Text(when(status){GameStatus.CHECK->if(isPersian)"کیش!" else "Check!";GameStatus.CHECKMATE->if(isPersian)"کیش و مات" else "Checkmate";GameStatus.STALEMATE->if(isPersian)"پات؛ مساوی" else "Stalemate";else->if(game.turn==Side.WHITE){if(isPersian)"نوبت سفید" else "White to move"}else{if(isPersian)"نوبت سیاه" else "Black to move"}},color=if(status==GameStatus.CHECK||status==GameStatus.CHECKMATE)Color(0xFFFF8A80)else Color(0xFFD8B46A),fontSize=18.sp,fontWeight=FontWeight.Bold)
   Spacer(Modifier.height(16.dp))
   Column(Modifier.fillMaxWidth().aspectRatio(1f)){
    for(r in 0..7){Row(Modifier.weight(1f)){for(c in 0..7){val s=Square(r,c);val p=game.pieceAt(s);val chosen=selected==s;val target=legal.any{it.to==s};val base=if((r+c)%2==0)Color(0xFFE7DCC7)else Color(0xFF78917D);val tile=when{chosen->Color(0xFFE8C35D);target->Color(0xFF9ABF72);else->base}
     Box(Modifier.weight(1f).fillMaxHeight().background(tile).clickable{
      val from=selected
-     if(from!=null){val candidates=game.legalMoves(from).filter{it.to==s}
+     if(from!=null&&clock.flaggedSide==null){val candidates=game.legalMoves(from).filter{it.to==s}
       if(candidates.size>1&&candidates.all{it.promotion!=null})promotionChoices=candidates
-      else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){revision++;selected=null}
+      else {val move=candidates.firstOrNull();if(move!=null&&game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null}
        else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s else selected=null}
      }else if(p!=null&&((p.isUpperCase()&&game.turn==Side.WHITE)||(p.isLowerCase()&&game.turn==Side.BLACK)))selected=s
     },contentAlignment=Alignment.Center){
@@ -144,9 +155,11 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
    }}}
   }
   Spacer(Modifier.height(18.dp))
-  Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+  Text(if(game.history().isEmpty())"حرکتی ثبت نشده" else game.history().takeLast(8).joinToString("   "),color=Color(0xFFB7C2CC),fontSize=12.sp)
+  Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+   OutlinedButton(onClick={if(game.undo()){clock.switchTurn(game.turn);revision++;selected=null;promotionChoices=emptyList()}} ,enabled=game.history().isNotEmpty()){Text(if(isPersian)"بازگشت حرکت" else "Undo")}
    OutlinedButton(onClick={selected=null}){Text(if(isPersian)"لغو انتخاب" else "Clear")}
-   Button(onClick={game=ChessGame.newGame();selected=null;revision++}){Text(if(isPersian)"شروع دوباره" else "Restart")}
+   Button(onClick={game=ChessGame.newGame();clock.reset();clockRevision++;selected=null;promotionChoices=emptyList();revision++}){Text(if(isPersian)"شروع دوباره" else "Restart")}
   }
   Spacer(Modifier.height(10.dp))
   Text(if(isPersian)"برای حرکت، مهره را انتخاب کن و خانه مقصد را بزن." else "Select a piece, then tap its destination.",color=Color(0xFFB7C2CC),fontSize=13.sp)
@@ -158,7 +171,7 @@ private fun BoardScreen(isPersian:Boolean,onBack:()->Unit){
    title={Text(if(isPersian)"مهرهٔ ارتقا را انتخاب کن" else "Choose promotion piece")},
    text={Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
     promotionChoices.forEach{move->TextButton(onClick={
-     if(game.play(move)){revision++;selected=null};promotionChoices=emptyList()
+     if(game.play(move)){if(clock.activeSide==null)clock.start(game.turn)else clock.switchTurn(game.turn);clockRevision++;revision++;selected=null};promotionChoices=emptyList()
     }){Text(symbols[move.promotion]?: "?",fontSize=30.sp)}}
    }},
    confirmButton={TextButton(onClick={promotionChoices=emptyList()}){Text(if(isPersian)"انصراف" else "Cancel")}}
