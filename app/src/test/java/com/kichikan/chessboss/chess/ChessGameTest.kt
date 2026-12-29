@@ -43,4 +43,37 @@ class ChessGameTest{
   assertTrue(g.play(Move(Square(1,3),Square(3,3))))
   assertTrue(g.legalMoves(Square(4,4)).any{it.to==Square(3,3)&&it.enPassant})
  }
+ @Test fun detectsThreefoldRepetition(){
+  val g=ChessGame.newGame()
+  repeat(2){
+   assertTrue(g.play(Move(Square(7,6),Square(5,5))))
+   assertTrue(g.play(Move(Square(0,6),Square(2,5))))
+   assertTrue(g.play(Move(Square(5,5),Square(7,6))))
+   assertTrue(g.play(Move(Square(2,5),Square(0,6))))
+  }
+  assertEquals(GameStatus.DRAW_REPETITION,g.status())
+ }
+ @Test fun detectsFiftyMoveRule(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null,99)
+  assertTrue(g.play(Move(Square(7,0),Square(6,0))))
+  assertEquals(GameStatus.DRAW_FIFTY_MOVE,g.status())
+ }
+ @Test fun detectsInsufficientMaterial(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertEquals(GameStatus.DRAW_INSUFFICIENT_MATERIAL,g.status())
+ }
+ @Test fun undoRestoresRepetitionAndHalfmoveState(){
+  val g=ChessGame.newGame()
+  assertTrue(g.play(Move(Square(7,6),Square(5,5))))
+  assertTrue(g.play(Move(Square(0,6),Square(2,5))))
+  assertTrue(g.play(Move(Square(5,5),Square(7,6))))
+  assertTrue(g.play(Move(Square(2,5),Square(0,6))))
+  assertEquals(GameStatus.ACTIVE,g.status())
+  assertTrue(g.undo())
+  assertEquals(Side.BLACK,g.turn)
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
+
 }
