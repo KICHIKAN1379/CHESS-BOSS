@@ -50,4 +50,18 @@ class ChessAiTest {
         assertNull(ChessAi().chooseMove(game, AiDifficulty.EASY))
     }
 
+    @Test fun findsMateInOne() {
+        val board = MutableList<Char?>(64) { null }
+        board[Square(2, 5).row * 8 + Square(2, 5).col] = 'K'
+        board[Square(2, 6).row * 8 + Square(2, 6).col] = 'Q'
+        board[Square(0, 7).row * 8 + Square(0, 7).col] = 'k'
+        val game = ChessGame(board.toTypedArray(), Side.WHITE, false, false, false, false, null)
+
+        val move = ChessAi().chooseMove(game, AiDifficulty.EASY)
+
+        assertEquals(Move(Square(2, 6), Square(1, 6)), move)
+        assertTrue(game.play(move!!))
+        assertEquals(GameStatus.CHECKMATE, game.status())
+    }
+
 }
