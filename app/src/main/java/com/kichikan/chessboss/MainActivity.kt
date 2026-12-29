@@ -177,11 +177,11 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  var revision by remember { mutableIntStateOf(0) }
  val clock=remember { com.kichikan.chessboss.chess.ChessClock() }
  var clockRevision by remember { mutableIntStateOf(0) }
+ val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
+ val status=remember(revision){game.status()}
  LaunchedEffect(clock,status) {
   while(true) { delay(1000); if(status==GameStatus.ACTIVE||status==GameStatus.CHECK){clock.advance(1000);clockRevision++} }
  }
- val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
- val status=remember(revision){game.status()}
  LaunchedEffect(revision, vsAi, game.turn, status) {
   if(vsAi && game.turn==Side.BLACK && status!=GameStatus.CHECKMATE && status!=GameStatus.STALEMATE && status!=GameStatus.DRAW_REPETITION && status!=GameStatus.DRAW_FIFTY_MOVE && status!=GameStatus.DRAW_INSUFFICIENT_MATERIAL && clock.flaggedSide==null) {
    val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
