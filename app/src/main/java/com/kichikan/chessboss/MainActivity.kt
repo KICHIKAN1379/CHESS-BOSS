@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -192,8 +194,17 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  }
  LaunchedEffect(revision, vsAi, game.turn, status) {
   if(vsAi && game.turn==Side.BLACK && status !in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.RESIGNED_WHITE,GameStatus.RESIGNED_BLACK,GameStatus.TIMEOUT_WHITE,GameStatus.TIMEOUT_BLACK,GameStatus.DRAW_TIMEOUT,GameStatus.DRAW_AGREED,GameStatus.DRAW_CLAIMED,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL) && clock.flaggedSide==null) {
-   val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
-   if(aiMove!=null && game.turn==Side.BLACK && clock.flaggedSide==null) {
+   // Snapshot on the UI coroutine before dispatching. The search must never
+   // read a ChessGame instance that the clock/UI may mutate concurrently.
+   val expectedRevision=revision
+   val searchPosition=game.searchCopy()
+   val aiJob=currentCoroutineContext()[Job]
+   val aiMove=withContext(Dispatchers.Default){
+    ChessAi().chooseMove(searchPosition,difficulty,isCancelled={aiJob?.isActive!=true})
+   }
+   val stillSameTurn=revision==expectedRevision && game.turn==Side.BLACK &&
+    game.status() in setOf(GameStatus.ACTIVE,GameStatus.CHECK) && clock.flaggedSide==null
+   if(aiMove!=null && stillSameTurn) {
     clockHistory.add(clock.snapshot())
     if(game.play(aiMove)) { clock.switchTurn(game.turn);clockRevision++;revision++ }
     else clockHistory.removeAt(clockHistory.lastIndex)
