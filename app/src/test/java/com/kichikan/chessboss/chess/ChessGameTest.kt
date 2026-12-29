@@ -107,6 +107,7 @@ class ChessGameTest{
  @Test fun detectsAutomaticSeventyFiveMoveRule(){
   val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null,149)
+  assertFalse(g.canClaimDrawByMove(Move(Square(7,0),Square(6,0))))
   assertTrue(g.play(Move(Square(7,0),Square(6,0))))
   assertEquals(GameStatus.DRAW_SEVENTY_FIVE_MOVE,g.status())
  }
