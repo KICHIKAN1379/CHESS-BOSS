@@ -166,4 +166,29 @@ class ChessGameTest{
   assertTrue(g.undo())
   assertEquals(GameStatus.ACTIVE,g.status())
  }
+
+ @Test fun canClaimFiftyMoveDrawBeforeMakingTheHundredthHalfMove(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null,99)
+  val intended=Move(Square(7,0),Square(6,0))
+  assertTrue(g.canClaimDrawByMove(intended))
+  assertTrue(g.claimDrawByMove(intended))
+  assertEquals(GameStatus.DRAW_CLAIMED,g.status())
+  assertNull(g.pieceAt(Square(7,0)))
+ }
+ @Test fun canClaimThreefoldByIntendedMove(){
+  val g=ChessGame.newGame()
+  assertTrue(g.play(Move(Square(7,6),Square(5,5))))
+  assertTrue(g.play(Move(Square(0,6),Square(2,5))))
+  assertTrue(g.play(Move(Square(5,5),Square(7,6))))
+  assertTrue(g.play(Move(Square(2,5),Square(0,6))))
+  assertTrue(g.play(Move(Square(7,6),Square(5,5))))
+  assertTrue(g.play(Move(Square(0,6),Square(2,5))))
+  assertTrue(g.play(Move(Square(5,5),Square(7,6))))
+  val intended=Move(Square(2,5),Square(0,6))
+  assertTrue(g.canClaimDrawByMove(intended))
+  assertTrue(g.claimDrawByMove(intended))
+  assertEquals(GameStatus.DRAW_CLAIMED,g.status())
+  assertEquals('n',g.pieceAt(Square(2,5)))
+ }
 }
