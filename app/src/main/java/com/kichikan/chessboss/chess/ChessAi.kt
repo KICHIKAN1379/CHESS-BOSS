@@ -1,9 +1,11 @@
 package com.kichikan.chessboss.chess
 
-enum class AiDifficulty(val searchDepth: Int) {
-    EASY(1),
-    MEDIUM(2),
-    HARD(3)
+import java.util.concurrent.CancellationException
+
+enum class AiDifficulty(val searchDepth: Int, val timeBudgetMillis: Long) {
+    EASY(1, 350),
+    MEDIUM(2, 900),
+    HARD(3, 1_800)
 }
 
 /**
@@ -16,6 +18,18 @@ class ChessAi {
     private val transpositionTable = HashMap<String, TableEntry>()
     private val killerMoves = Array(128) { arrayOfNulls<Move>(2) }
     private val historyScores = Array(2) { Array(64) { IntArray(64) } }
+
+    private class SearchTimeExpired : RuntimeException(null, null, false, false)
+
+    private class SearchControl(
+        private val deadlineNanos: Long,
+        private val isCancelled: () -> Boolean
+    ) {
+        fun check() {
+            if (isCancelled()) throw CancellationException("Chess AI search was cancelled")
+            if (System.nanoTime() >= deadlineNanos) throw SearchTimeExpired()
+        }
+    }
 
     private companion object {
         const val MATE_SCORE = 100_000
@@ -36,7 +50,12 @@ class ChessAi {
         )
     }
 
-    fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
+    fun chooseMove(
+        game: ChessGame,
+        difficulty: AiDifficulty,
+        isCancelled: () -> Boolean = { false },
+        timeBudgetMillis: Long = difficulty.timeBudgetMillis
+    ): Move? {
         val position = game.searchCopy()
         if (position.status() in TERMINAL_DRAW_OR_LOSS) return null
         val aiSide = position.turn
@@ -49,27 +68,35 @@ class ChessAi {
         }
         val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
+        val budgetNanos = timeBudgetMillis.coerceAtLeast(1L) * 1_000_000L
+        val control = SearchControl(System.nanoTime() + budgetNanos, isCancelled)
         var bestMove: Move? = null
 
-        // Keep the best completed iteration if a later, deeper one is interrupted
-        // by a future time budget/cancellation mechanism.
+        // A timeout abandons only the current iteration; the last fully
+        // completed depth remains the selected result.
         for (depth in 1..difficulty.searchDepth) {
-            var iterationBest: Move? = null
-            var iterationScore = Int.MIN_VALUE
-            var alpha = Int.MIN_VALUE + 1
-            for (move in moves) {
-                if (!position.play(move)) continue
-                val score = search(position, depth - 1, alpha, Int.MAX_VALUE, aiSide, 1)
-                position.undo()
-                if (score > iterationScore) {
-                    iterationScore = score
-                    iterationBest = move
+            try {
+                var iterationBest: Move? = null
+                var iterationScore = Int.MIN_VALUE
+                var alpha = Int.MIN_VALUE + 1
+                for (move in moves) {
+                    control.check()
+                    if (!position.play(move)) continue
+                    val score = search(position, depth - 1, alpha, Int.MAX_VALUE, aiSide, 1, control)
+                    position.undo()
+                    if (score > iterationScore) {
+                        iterationScore = score
+                        iterationBest = move
+                    }
+                    alpha = maxOf(alpha, iterationScore)
                 }
-                alpha = maxOf(alpha, iterationScore)
+                if (iterationBest != null) bestMove = iterationBest
+            } catch (_: SearchTimeExpired) {
+                break
             }
-            if (iterationBest != null) bestMove = iterationBest
         }
-        return bestMove
+        // Even a very small budget must still yield a legal move when possible.
+        return bestMove ?: moves.first()
     }
 
     private fun search(
@@ -78,14 +105,16 @@ class ChessAi {
         alphaStart: Int,
         betaStart: Int,
         aiSide: Side,
-        ply: Int
+        ply: Int,
+        control: SearchControl
     ): Int {
+        control.check()
         val status = game.status()
         if (status == GameStatus.CHECKMATE) {
             return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
         }
         if (status in TERMINAL_DRAW_OR_LOSS) return 0
-        if (depth <= 0) return quiescence(game, alphaStart, betaStart, aiSide, ply, 0)
+        if (depth <= 0) return quiescence(game, alphaStart, betaStart, aiSide, ply, 0, control)
 
         val key = game.searchPositionKey()
         val alphaOriginal = alphaStart
@@ -109,7 +138,7 @@ class ChessAi {
             val movingSide = game.turn
             val quietMove = isQuietMove(game, move)
             if (!game.play(move)) continue
-            val score = search(game, depth - 1, alpha, beta, aiSide, ply + 1)
+            val score = search(game, depth - 1, alpha, beta, aiSide, ply + 1, control)
             game.undo()
             if ((maximizing && score > best) || (!maximizing && score < best)) {
                 best = score
@@ -150,8 +179,10 @@ class ChessAi {
         betaStart: Int,
         aiSide: Side,
         ply: Int,
-        qPly: Int
+        qPly: Int,
+        control: SearchControl
     ): Int {
+        control.check()
         val status = game.status()
         if (status == GameStatus.CHECKMATE) {
             return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
@@ -208,7 +239,7 @@ class ChessAi {
 
         for (move in candidates) {
             if (!game.play(move)) continue
-            val score = quiescence(game, alpha, beta, aiSide, ply + 1, qPly + 1)
+            val score = quiescence(game, alpha, beta, aiSide, ply + 1, qPly + 1, control)
             game.undo()
             if (maximizing) {
                 best = maxOf(best, score)
