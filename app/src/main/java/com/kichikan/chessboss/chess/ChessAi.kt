@@ -19,6 +19,7 @@ class ChessAi {
 
     fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
         val position = game.searchCopy()
+        if (position.status() in setOf(GameStatus.CHECKMATE, GameStatus.STALEMATE, GameStatus.DRAW_REPETITION, GameStatus.DRAW_FIFTY_MOVE, GameStatus.DRAW_INSUFFICIENT_MATERIAL)) return null
         val aiSide = position.turn
         val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
