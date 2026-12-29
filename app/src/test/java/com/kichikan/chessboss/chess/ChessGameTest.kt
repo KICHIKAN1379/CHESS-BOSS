@@ -34,14 +34,24 @@ class ChessGameTest{
   assertTrue(g.history().isEmpty())
   assertFalse(g.undo())
  }
- @Test fun undoRestoresCastlingRightsAndEnPassantState(){
+ @Test fun undoRestoresEnPassantOpportunity(){
   val g=ChessGame.newGame()
   assertTrue(g.play(Move(Square(6,4),Square(4,4))))
   assertTrue(g.play(Move(Square(1,0),Square(2,0))))
-  assertTrue(g.undo())
-  assertEquals(Side.BLACK,g.turn)
+  assertTrue(g.play(Move(Square(4,4),Square(3,4))))
   assertTrue(g.play(Move(Square(1,3),Square(3,3))))
-  assertTrue(g.legalMoves(Square(4,4)).any{it.to==Square(2,3)&&it.enPassant})
+  val enPassant=g.legalMoves(Square(3,4)).firstOrNull{it.to==Square(2,3)&&it.enPassant}
+  assertNotNull(enPassant)
+  assertTrue(g.play(enPassant!!))
+  assertTrue(g.undo())
+  assertTrue(g.legalMoves(Square(3,4)).any{it.to==Square(2,3)&&it.enPassant})
+ }
+ @Test fun undoRestoresCastlingRights(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R';b[63]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,true,true,false,false,null)
+  assertTrue(g.play(Move(Square(7,7),Square(6,7))))
+  assertTrue(g.undo())
+  assertTrue(g.legalMoves(Square(7,4)).any{it.to==Square(7,6)&&it.castle})
  }
  @Test fun detectsThreefoldRepetition(){
   val g=ChessGame.newGame()
