@@ -34,7 +34,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   apply(m);turn=turn.opposite();claimedDraw=false;val key=positionKey();repetitions[key]=(repetitions[key]?:0)+1;return true
  }
  fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
- fun canClaimDraw():Boolean = !claimedDraw && ((repetitions[positionKey()]?:0)>=3 || halfmoveClock>=100)
+ fun canClaimDraw():Boolean = !claimedDraw && status() in setOf(GameStatus.ACTIVE,GameStatus.CHECK) && ((repetitions[positionKey()]?:0)>=3 || halfmoveClock>=100)
  fun claimDraw():Boolean { if(!canClaimDraw())return false;claimedDraw=true;return true }
  fun status():GameStatus{
   val check=inCheck();val moves=legalMoves().isNotEmpty()
@@ -58,7 +58,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
    if(sourceRow !in 0..7||col !in 0..7)continue
    val from=Square(sourceRow,col);val pawn=b[idx(from)]?:continue
    if(pawn.uppercaseChar()!='P'||side(pawn)!=turn)continue
-   val candidate=copy();candidate.apply(Move(from,target,enPassant=true))
+   val candidate=ChessGame(b.copyOf(),turn,wk,wq,bk,bq,null,halfmoveClock);candidate.apply(Move(from,target,enPassant=true))
    if(!candidate.inCheck(turn))return target
   }
   return null
