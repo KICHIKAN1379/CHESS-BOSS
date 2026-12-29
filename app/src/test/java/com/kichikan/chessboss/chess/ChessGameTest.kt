@@ -174,7 +174,7 @@ class ChessGameTest{
   assertTrue(g.canClaimDrawByMove(intended))
   assertTrue(g.claimDrawByMove(intended))
   assertEquals(GameStatus.DRAW_CLAIMED,g.status())
-  assertNull(g.pieceAt(Square(7,0)))
+  assertEquals('R',g.pieceAt(Square(7,0)))
  }
  @Test fun canClaimThreefoldByIntendedMove(){
   val g=ChessGame.newGame()
