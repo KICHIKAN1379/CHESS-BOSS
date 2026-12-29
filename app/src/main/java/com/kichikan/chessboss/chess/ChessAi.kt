@@ -18,8 +18,9 @@ class ChessAi {
     }
 
     fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
-        val aiSide = game.turn
-        val moves = orderedMoves(game)
+        val position = game.searchCopy()
+        val aiSide = position.turn
+        val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
 
         var bestMove: Move? = null
@@ -27,9 +28,9 @@ class ChessAi {
         var alpha = Int.MIN_VALUE + 1
         val beta = Int.MAX_VALUE
         for (move in moves) {
-            if (!game.play(move)) continue
-            val score = search(game, difficulty.searchDepth - 1, alpha, beta, aiSide, 1)
-            game.undo()
+            if (!position.play(move)) continue
+            val score = search(position, difficulty.searchDepth - 1, alpha, beta, aiSide, 1)
+            position.undo()
             if (score > bestScore) {
                 bestScore = score
                 bestMove = move
