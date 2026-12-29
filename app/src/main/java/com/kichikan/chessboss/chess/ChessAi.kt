@@ -11,6 +11,10 @@ enum class AiDifficulty(val searchDepth: Int) {
  * tactical move ordering and a bounded quiescence search.
  */
 class ChessAi {
+    private enum class Bound { EXACT, LOWER, UPPER }
+    private data class TableEntry(val depth: Int, val score: Int, val bound: Bound, val bestMove: Move?)
+    private val transpositionTable = HashMap<String, TableEntry>()
+
     private companion object {
         const val MATE_SCORE = 100_000
         const val MAX_QUIESCENCE_PLY = 6
@@ -32,6 +36,7 @@ class ChessAi {
         if (moves.isEmpty()) return null
 
         val aiSide = position.turn
+        transpositionTable.clear()
         var bestMove: Move? = null
 
         // Keep the best completed iteration if a later, deeper one is interrupted
@@ -70,22 +75,53 @@ class ChessAi {
         if (status in TERMINAL_DRAW_OR_LOSS) return 0
         if (depth <= 0) return quiescence(game, alphaStart, betaStart, aiSide, ply, 0)
 
+        val key = game.searchPositionKey()
+        val alphaOriginal = alphaStart
+        val betaOriginal = betaStart
+        val cached = transpositionTable[key]
+        if (cached != null && cached.depth >= depth) {
+            when (cached.bound) {
+                Bound.EXACT -> return cached.score
+                Bound.LOWER -> if (cached.score >= betaStart) return cached.score
+                Bound.UPPER -> if (cached.score <= alphaStart) return cached.score
+            }
+        }
+
         val maximizing = game.turn == aiSide
         var alpha = alphaStart
         var beta = betaStart
         var best = if (maximizing) Int.MIN_VALUE + 1 else Int.MAX_VALUE
-        for (move in orderedMoves(game)) {
+        val moves = orderedMoves(game).let { ordered ->
+            val preferred = cached?.bestMove
+            if (preferred == null) ordered else listOf(preferred) + ordered.filter { it != preferred }
+        }
+        var bestMove: Move? = null
+        for (move in moves) {
             if (!game.play(move)) continue
             val score = search(game, depth - 1, alpha, beta, aiSide, ply + 1)
             game.undo()
+            if ((maximizing && score > best) || (!maximizing && score < best)) {
+                best = score
+                bestMove = move
+            }
             if (maximizing) {
-                best = maxOf(best, score)
                 alpha = maxOf(alpha, best)
             } else {
-                best = minOf(best, score)
                 beta = minOf(beta, best)
             }
             if (beta <= alpha) break
+        }
+        // Avoid caching mate-distance scores: they are ply-relative.
+        if (kotlin.math.abs(best) < MATE_SCORE - 1_000) {
+            val bound = when {
+                best <= alphaOriginal -> Bound.UPPER
+                best >= betaOriginal -> Bound.LOWER
+                else -> Bound.EXACT
+            }
+            val old = transpositionTable[key]
+            if (old == null || depth >= old.depth) {
+                transpositionTable[key] = TableEntry(depth, best, bound, bestMove)
+            }
         }
         return best
     }
