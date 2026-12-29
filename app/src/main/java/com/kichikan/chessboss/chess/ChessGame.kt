@@ -41,6 +41,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   if(claimedDraw||status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK)||move !in legalMoves(move.from))return false
   val candidate=searchCopy()
   if(!candidate.play(move))return false
+  if(candidate.status() in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL))return false
   return (candidate.repetitions[candidate.positionKey()]?:0)>=3 || candidate.halfmoveClock>=100
  }
  fun claimDraw():Boolean { if(!canClaimDraw())return false;saveSnapshot();claimedDraw=true;return true }
