@@ -177,7 +177,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  var revision by remember { mutableIntStateOf(0) }
  val clock=remember { com.kichikan.chessboss.chess.ChessClock() }
  var clockRevision by remember { mutableIntStateOf(0) }
- LaunchedEffect(clock) {
+ LaunchedEffect(clock,status) {
   while(true) { delay(1000); if(status==GameStatus.ACTIVE||status==GameStatus.CHECK){clock.advance(1000);clockRevision++} }
  }
  val legal=remember(selected,revision){selected?.let{game.legalMoves(it)}?:emptyList()}
