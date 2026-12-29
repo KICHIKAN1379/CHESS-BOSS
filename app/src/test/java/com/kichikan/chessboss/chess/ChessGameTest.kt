@@ -120,10 +120,17 @@ class ChessGameTest{
   assertTrue(g.undo())
   assertEquals(GameStatus.ACTIVE,g.status())
  }
- @Test fun kingAndTwoKnightsVersusKingIsDeadPosition(){
+ @Test fun kingAndTwoKnightsVersusKingIsNotAutomaticallyDrawn(){
   val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='N';b[42]='N'
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
-  assertEquals(GameStatus.DRAW_INSUFFICIENT_MATERIAL,g.status())
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
+
+ @Test fun timeoutAgainstTwoKnightsIsNotAutomaticallyDrawn(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[1]='n';b[18]='n'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
  }
 
  @Test fun resignationEndsGameAndRejectsFurtherMoves(){
