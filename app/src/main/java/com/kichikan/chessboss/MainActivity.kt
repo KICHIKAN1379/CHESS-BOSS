@@ -183,7 +183,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   while(true) { delay(1000); if(status==GameStatus.ACTIVE||status==GameStatus.CHECK){clock.advance(1000);clockRevision++} }
  }
  LaunchedEffect(revision, vsAi, game.turn, status) {
-  if(vsAi && game.turn==Side.BLACK && status!=GameStatus.CHECKMATE && status!=GameStatus.STALEMATE && status!=GameStatus.DRAW_REPETITION && status!=GameStatus.DRAW_FIFTY_MOVE && status!=GameStatus.DRAW_INSUFFICIENT_MATERIAL && clock.flaggedSide==null) {
+  if(vsAi && game.turn==Side.BLACK && status !in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_CLAIMED,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL) && clock.flaggedSide==null) {
    val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
    if(aiMove!=null && game.turn==Side.BLACK && game.play(aiMove)) {
     clock.switchTurn(game.turn);clockRevision++;revision++
@@ -199,7 +199,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   fun formatTime(ms:Long)="${ms/60000}:${((ms%60000)/1000).toString().padStart(2,'0')}"
   Text((if(isPersian)"سفید  ${formatTime(whiteTime)}     |     سیاه  ${formatTime(blackTime)}" else "White  ${formatTime(whiteTime)}     |     Black  ${formatTime(blackTime)}") + if(clockRevision>=0) "" else "",color=if(clock.flaggedSide!=null)Color(0xFFFF8A80)else Color(0xFFB7C2CC),fontSize=16.sp,fontWeight=FontWeight.Bold)
   if(clock.flaggedSide!=null) Text(if(isPersian){if(clock.flaggedSide==Side.WHITE)"زمان سفید تمام شد" else "زمان سیاه تمام شد"}else{if(clock.flaggedSide==Side.WHITE)"White ran out of time" else "Black ran out of time"},color=Color(0xFFFF8A80))
-  Text(when(status){GameStatus.CHECK->if(isPersian)"کیش!" else "Check!";GameStatus.CHECKMATE->if(isPersian)"کیش و مات" else "Checkmate";GameStatus.STALEMATE->if(isPersian)"پات؛ مساوی" else "Stalemate";GameStatus.DRAW_REPETITION->if(isPersian)"مساوی؛ تکرار سه‌باره وضعیت" else "Draw: threefold repetition";GameStatus.DRAW_FIFTY_MOVE->if(isPersian)"مساوی؛ قانون ۵۰ حرکت" else "Draw: fifty-move rule";GameStatus.DRAW_INSUFFICIENT_MATERIAL->if(isPersian)"مساوی؛ مهره کافی برای مات وجود ندارد" else "Draw: insufficient mating material";else->if(game.turn==Side.WHITE){if(isPersian)"نوبت سفید" else "White to move"}else{if(isPersian)"نوبت سیاه" else "Black to move"}},color=if(status==GameStatus.CHECK||status==GameStatus.CHECKMATE)Color(0xFFFF8A80)else Color(0xFFD8B46A),fontSize=18.sp,fontWeight=FontWeight.Bold)
+  Text(when(status){GameStatus.CHECK->if(isPersian)"کیش!" else "Check!";GameStatus.CHECKMATE->if(isPersian)"کیش و مات" else "Checkmate";GameStatus.STALEMATE->if(isPersian)"پات؛ مساوی" else "Stalemate";GameStatus.DRAW_CLAIMED->if(isPersian)"مساوی؛ ادعای تساوی پذیرفته شد" else "Draw claimed";GameStatus.DRAW_FIVEFOLD_REPETITION->if(isPersian)"مساوی خودکار؛ تکرار پنج‌باره وضعیت" else "Automatic draw: fivefold repetition";GameStatus.DRAW_SEVENTY_FIVE_MOVE->if(isPersian)"مساوی خودکار؛ قانون ۷۵ حرکت" else "Automatic draw: seventy-five-move rule";GameStatus.DRAW_INSUFFICIENT_MATERIAL->if(isPersian)"مساوی؛ مهره کافی برای مات وجود ندارد" else "Draw: insufficient mating material";else->if(game.turn==Side.WHITE){if(isPersian)"نوبت سفید" else "White to move"}else{if(isPersian)"نوبت سیاه" else "Black to move"}},color=if(status==GameStatus.CHECK||status==GameStatus.CHECKMATE)Color(0xFFFF8A80)else Color(0xFFD8B46A),fontSize=18.sp,fontWeight=FontWeight.Bold)
   Spacer(Modifier.height(16.dp))
   Column(Modifier.fillMaxWidth().aspectRatio(1f)){
    for(r in 0..7){Row(Modifier.weight(1f)){for(c in 0..7){val s=Square(r,c);val p=game.pieceAt(s);val chosen=selected==s;val target=legal.any{it.to==s};val base=if((r+c)%2==0)Color(0xFFE7DCC7)else Color(0xFF78917D);val tile=when{chosen->Color(0xFFE8C35D);target->Color(0xFF9ABF72);else->base}
@@ -219,6 +219,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
   Spacer(Modifier.height(18.dp))
   Text(if(game.history().isEmpty())"حرکتی ثبت نشده" else game.history().takeLast(8).joinToString("   "),color=Color(0xFFB7C2CC),fontSize=12.sp)
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+   if(game.canClaimDraw()) OutlinedButton(onClick={if(game.claimDraw()){revision++;selected=null;promotionChoices=emptyList()}}){Text(if(isPersian)"اعلام تساوی" else "Claim draw")}
    OutlinedButton(onClick={
      if(vsAi){if(game.undo()){game.undo();clock.reset()}}
      else if(game.undo()){clock.switchTurn(game.turn)}
