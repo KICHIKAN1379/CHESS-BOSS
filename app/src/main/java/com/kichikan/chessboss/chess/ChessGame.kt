@@ -61,7 +61,8 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
   if(p=='K'){wk=false;wq=false};if(p=='k'){bk=false;bq=false};if(m.from==Square(7,0)||m.to==Square(7,0))wq=false;if(m.from==Square(7,7)||m.to==Square(7,7))wk=false;if(m.from==Square(0,0)||m.to==Square(0,0))bq=false;if(m.from==Square(0,7)||m.to==Square(0,7))bk=false
   ep=if(p.uppercaseChar()=='P'&&kotlin.math.abs(m.to.row-m.from.row)==2)Square((m.to.row+m.from.row)/2,m.from.col)else null
  }
- private fun copy()=ChessGame(b.copyOf(),turn,wk,wq,bk,bq,ep)
+ internal fun searchCopy()=ChessGame(b.copyOf(),turn,wk,wq,bk,bq,ep)
+ private fun copy()=searchCopy()
  private fun side(p:Char)=if(p.isUpperCase())Side.WHITE else Side.BLACK
  private fun idx(s:Square)=s.row*8+s.col
  private fun sq(i:Int)=Square(i/8,i%8)
