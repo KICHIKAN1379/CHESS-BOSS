@@ -4,7 +4,7 @@ data class Square(val row:Int,val col:Int){init{require(row in 0..7&&col in 0..7
 data class Move(val from:Square,val to:Square,val promotion:Char?=null,val enPassant:Boolean=false,val castle:Boolean=false)
 enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE,RESIGNED_WHITE,RESIGNED_BLACK,DRAW_CLAIMED,DRAW_AGREED,DRAW_FIVEFOLD_REPETITION,DRAW_SEVENTY_FIVE_MOVE,DRAW_INSUFFICIENT_MATERIAL}
 class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,private var wk:Boolean,private var wq:Boolean,private var bk:Boolean,private var bq:Boolean,private var ep:Square?,private var halfmoveClock:Int=0){
- private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?,val halfmoveClock:Int,val claimedDraw:Boolean,val terminalResult:GameStatus?)
+ private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?,val halfmoveClock:Int,val claimedDraw:Boolean,val terminalResult:GameStatus?,val recordsMove:Boolean)
  private val undoStack=mutableListOf<Snapshot>()
  private val playedMoves=mutableListOf<String>()
  private val repetitions=mutableMapOf<String,Int>()
@@ -14,12 +14,13 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun history():List<String> = playedMoves.toList()
  fun undo():Boolean{
   val previous=undoStack.removeLastOrNull()?:return false
-  val currentKey=positionKey();val count=(repetitions[currentKey]?:1)-1
-  if(count<=0)repetitions.remove(currentKey)else repetitions[currentKey]=count
+  if(previous.recordsMove){val currentKey=positionKey();val count=(repetitions[currentKey]?:1)-1
+   if(count<=0)repetitions.remove(currentKey)else repetitions[currentKey]=count}
   previous.board.copyInto(b);turn=previous.turn;wk=previous.wk;wq=previous.wq;bk=previous.bk;bq=previous.bq;ep=previous.ep;halfmoveClock=previous.halfmoveClock;claimedDraw=previous.claimedDraw;terminalResult=previous.terminalResult
-  playedMoves.removeAt(playedMoves.lastIndex)
+  if(previous.recordsMove&&playedMoves.isNotEmpty())playedMoves.removeAt(playedMoves.lastIndex)
   return true
  }
+ private fun saveSnapshot(){undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock,claimedDraw,terminalResult,false)}
  private fun squareName(s:Square) = "${('a'.code+s.col).toChar()}${8-s.row}"
  companion object{fun newGame()=ChessGame(("rnbqkbnr"+"pppppppp"+".".repeat(32)+"PPPPPPPP"+"RNBQKBNR").map{if(it=='.')null else it}.toTypedArray(),Side.WHITE,true,true,true,true,null)}
  fun pieceAt(s:Square)=b[idx(s)]
@@ -27,7 +28,7 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun play(m:Move):Boolean{
   if(terminalResult!=null||claimedDraw||status() in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL))return false
   if(m !in legalMoves(m.from))return false
-  undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock,claimedDraw,terminalResult)
+  undoStack+=Snapshot(b.copyOf(),turn,wk,wq,bk,bq,ep,halfmoveClock,claimedDraw,terminalResult,true)
   val suffix=m.promotion?.let{"=${it.uppercaseChar()}"}?:""
   playedMoves+="${squareName(m.from)}-${squareName(m.to)}$suffix"
   val movingPiece=pieceAt(m.from);val isCapture=m.enPassant||pieceAt(m.to)!=null
@@ -36,15 +37,15 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  }
  fun inCheck(s:Side=turn):Boolean{val k=(0..63).firstOrNull{b[it]==(if(s==Side.WHITE)'K' else 'k')}?:return true;return attacked(sq(k),s.opposite())}
  fun canClaimDraw():Boolean = !claimedDraw && status() in setOf(GameStatus.ACTIVE,GameStatus.CHECK) && ((repetitions[positionKey()]?:0)>=3 || halfmoveClock>=100)
- fun claimDraw():Boolean { if(!canClaimDraw())return false;claimedDraw=true;return true }
+ fun claimDraw():Boolean { if(!canClaimDraw())return false;saveSnapshot();claimedDraw=true;return true }
  fun resign(side:Side=turn):Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
-  terminalResult=if(side==Side.WHITE)GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
+  saveSnapshot();terminalResult=if(side==Side.WHITE)GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
   return true
  }
  fun agreeDraw():Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
-  terminalResult=GameStatus.DRAW_AGREED
+  saveSnapshot();terminalResult=GameStatus.DRAW_AGREED
   return true
  }
  fun status():GameStatus{
