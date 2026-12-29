@@ -53,7 +53,7 @@ class ChessAi {
         if (status == GameStatus.CHECKMATE) {
             return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
         }
-        if (status == GameStatus.STALEMATE || status == GameStatus.DRAW_REPETITION || status == GameStatus.DRAW_FIFTY_MOVE || status == GameStatus.DRAW_INSUFFICIENT_MATERIAL) return 0
+        if (status == GameStatus.STALEMATE || status == GameStatus.DRAW_CLAIMED || status == GameStatus.DRAW_FIVEFOLD_REPETITION || status == GameStatus.DRAW_SEVENTY_FIVE_MOVE || status == GameStatus.DRAW_INSUFFICIENT_MATERIAL) return 0
         if (depth <= 0) return evaluate(game, aiSide)
 
         val maximizing = game.turn == aiSide
