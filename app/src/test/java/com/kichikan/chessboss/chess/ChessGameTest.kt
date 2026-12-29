@@ -8,4 +8,19 @@ class ChessGameTest{
  @Test fun supportsEnPassant(){val g=ChessGame.newGame();assertTrue(g.play(Move(Square(6,4),Square(4,4))));assertTrue(g.play(Move(Square(1,0),Square(2,0))));assertTrue(g.play(Move(Square(4,4),Square(3,4))));assertTrue(g.play(Move(Square(1,3),Square(3,3))));assertTrue(g.legalMoves(Square(3,4)).any{it.to==Square(2,3)&&it.enPassant})}
  @Test fun detectsFoolsMate(){val g=ChessGame.newGame();assertTrue(g.play(Move(Square(6,5),Square(5,5))));assertTrue(g.play(Move(Square(1,4),Square(3,4))));assertTrue(g.play(Move(Square(6,6),Square(4,6))));assertTrue(g.play(Move(Square(0,3),Square(4,7))));assertEquals(GameStatus.CHECKMATE,g.status())}
  @Test fun kingCannotMoveIntoRookAttack(){val b=MutableList<Char?>(64){null};b[60]='K';b[4]='r';b[0]='k';val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null);assertFalse(g.legalMoves(Square(7,4)).any{it.to==Square(6,4)})}
+ @Test fun allowsBothCastlesWhenPathIsClearAndSafe(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[56]='R';b[63]='R';b[4]='k'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,true,true,false,false,null)
+  val moves=g.legalMoves(Square(7,4))
+  assertTrue(moves.any{it.to==Square(7,6)&&it.castle})
+  assertTrue(moves.any{it.to==Square(7,2)&&it.castle})
+ }
+ @Test fun offersFourPromotionChoices(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[8]='P'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  val promotions=g.legalMoves(Square(1,0)).filter{it.to==Square(0,0)}
+  assertEquals(4,promotions.size)
+  assertTrue(promotions.any{it.promotion=='Q'})
+ }
+
 }
