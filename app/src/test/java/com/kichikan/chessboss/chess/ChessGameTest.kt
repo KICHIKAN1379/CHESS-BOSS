@@ -28,7 +28,6 @@ class ChessGameTest{
   assertTrue(g.play(first))
   assertEquals(listOf("e2-e4"),g.history())
   assertTrue(g.undo())
-  assertNull(g.pieceAt(Square(6,4)))
   assertEquals('P',g.pieceAt(Square(6,4)))
   assertNull(g.pieceAt(Square(4,4)))
   assertEquals(Side.WHITE,g.turn)
