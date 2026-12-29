@@ -147,7 +147,27 @@ class ChessAi {
         val maximizing = game.turn == aiSide
         val inCheck = game.inCheck()
         val standPat = evaluate(game, aiSide)
-        if (qPly >= MAX_QUIESCENCE_PLY) return standPat
+        if (qPly >= MAX_QUIESCENCE_PLY) {
+            if (!inCheck) return standPat
+
+            // Never stand pat while in check. At the quiescence boundary,
+            // inspect every legal evasion one ply so the king can still escape
+            // and forced mates are not hidden by the depth cap.
+            var evasionBest = if (maximizing) Int.MIN_VALUE + 1 else Int.MAX_VALUE
+            for (move in orderedMoves(game)) {
+                if (!game.play(move)) continue
+                val childStatus = game.status()
+                val score = when {
+                    childStatus == GameStatus.CHECKMATE ->
+                        if (game.turn == aiSide) -MATE_SCORE + ply + 1 else MATE_SCORE - ply - 1
+                    childStatus in TERMINAL_DRAW_OR_LOSS -> 0
+                    else -> evaluate(game, aiSide)
+                }
+                game.undo()
+                evasionBest = if (maximizing) maxOf(evasionBest, score) else minOf(evasionBest, score)
+            }
+            return evasionBest
+        }
 
         var alpha = alphaStart
         var beta = betaStart
