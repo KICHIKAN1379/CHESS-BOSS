@@ -14,10 +14,17 @@ class ChessAi {
     private enum class Bound { EXACT, LOWER, UPPER }
     private data class TableEntry(val depth: Int, val score: Int, val bound: Bound, val bestMove: Move?)
     private val transpositionTable = HashMap<String, TableEntry>()
+    private val killerMoves = Array(128) { arrayOfNulls<Move>(2) }
+    private val historyScores = Array(2) { Array(64) { IntArray(64) } }
 
     private companion object {
         const val MATE_SCORE = 100_000
         const val MAX_QUIESCENCE_PLY = 6
+        const val MAX_HISTORY_SCORE = 100_000
+        const val PREFERRED_MOVE_SCORE = 10_000_000
+        const val TACTICAL_MOVE_BASE = 1_000_000
+        const val KILLER_MOVE_BASE = 500_000
+        const val HISTORY_MOVE_BASE = 100_000
         val VALUES = mapOf('P' to 100, 'N' to 320, 'B' to 335, 'R' to 500, 'Q' to 900, 'K' to 20_000)
         val TERMINAL_DRAW_OR_LOSS = setOf(
             GameStatus.CHECKMATE, GameStatus.STALEMATE,
@@ -37,6 +44,12 @@ class ChessAi {
 
         val aiSide = position.turn
         transpositionTable.clear()
+        for (ply in killerMoves.indices) {
+            killerMoves[ply].fill(null)
+        }
+        for (sideScores in historyScores) {
+            for (fromScores in sideScores) fromScores.fill(0)
+        }
         var bestMove: Move? = null
 
         // Keep the best completed iteration if a later, deeper one is interrupted
@@ -91,12 +104,11 @@ class ChessAi {
         var alpha = alphaStart
         var beta = betaStart
         var best = if (maximizing) Int.MIN_VALUE + 1 else Int.MAX_VALUE
-        val moves = orderedMoves(game).let { ordered ->
-            val preferred = cached?.bestMove
-            if (preferred == null) ordered else listOf(preferred) + ordered.filter { it != preferred }
-        }
+        val moves = orderedMoves(game, ply, cached?.bestMove)
         var bestMove: Move? = null
         for (move in moves) {
+            val movingSide = game.turn
+            val quietMove = isQuietMove(game, move)
             if (!game.play(move)) continue
             val score = search(game, depth - 1, alpha, beta, aiSide, ply + 1)
             game.undo()
@@ -109,7 +121,10 @@ class ChessAi {
             } else {
                 beta = minOf(beta, best)
             }
-            if (beta <= alpha) break
+            if (beta <= alpha) {
+                if (quietMove) recordQuietCutoff(move, movingSide, ply, depth)
+                break
+            }
         }
         // Avoid caching mate-distance scores: they are ply-relative.
         if (kotlin.math.abs(best) < MATE_SCORE - 1_000) {
@@ -154,7 +169,7 @@ class ChessAi {
             // inspect every legal evasion one ply so the king can still escape
             // and forced mates are not hidden by the depth cap.
             var evasionBest = if (maximizing) Int.MIN_VALUE + 1 else Int.MAX_VALUE
-            for (move in orderedMoves(game)) {
+            for (move in orderedMoves(game, ply)) {
                 if (!game.play(move)) continue
                 val childStatus = game.status()
                 val score = when {
@@ -184,7 +199,7 @@ class ChessAi {
             }
         }
 
-        val candidates = orderedMoves(game).filter { move ->
+        val candidates = orderedMoves(game, ply).filter { move ->
             inCheck || move.promotion != null || move.enPassant || game.pieceAt(move.to) != null
         }
         if (candidates.isEmpty()) return if (inCheck) {
@@ -208,13 +223,56 @@ class ChessAi {
         return best
     }
 
-    private fun orderedMoves(game: ChessGame): List<Move> =
-        game.legalMoves().sortedByDescending { move ->
+    /**
+     * Prioritizes transposition-table moves, then forcing tactics, killer moves,
+     * and finally historically successful quiet moves. Captures/promotions
+     * always remain ahead of quiet-move heuristics.
+     */
+    private fun orderedMoves(game: ChessGame, ply: Int = 0, preferredMove: Move? = null): List<Move> {
+        val sideIndex = if (game.turn == Side.WHITE) 0 else 1
+        val safePly = ply.coerceIn(0, killerMoves.lastIndex)
+        val killers = killerMoves[safePly]
+        return game.legalMoves().sortedByDescending { move ->
+            if (move == preferredMove) return@sortedByDescending PREFERRED_MOVE_SCORE
+
             val captured = game.pieceAt(move.to)?.uppercaseChar()?.let { VALUES[it] } ?: 0
             val attacker = game.pieceAt(move.from)?.uppercaseChar()?.let { VALUES[it] } ?: 0
-            (if (move.enPassant) 100 else captured) * 10 - attacker +
-                (move.promotion?.uppercaseChar()?.let { VALUES[it] } ?: 0)
+            val promotion = move.promotion?.uppercaseChar()?.let { VALUES[it] } ?: 0
+            val tacticalScore = (if (move.enPassant) 100 else captured) * 10 - attacker + promotion
+            if (captured > 0 || move.enPassant || move.promotion != null) {
+                TACTICAL_MOVE_BASE + tacticalScore
+            } else {
+                when (move) {
+                    killers[0] -> KILLER_MOVE_BASE + 2
+                    killers[1] -> KILLER_MOVE_BASE + 1
+                    else -> HISTORY_MOVE_BASE +
+                        historyScores[sideIndex][squareIndex(move.from)][squareIndex(move.to)]
+                }
+            }
         }
+    }
+
+    private fun squareIndex(square: Square): Int = square.row * 8 + square.col
+
+    private fun isQuietMove(game: ChessGame, move: Move): Boolean =
+        !move.enPassant && move.promotion == null && game.pieceAt(move.to) == null
+
+    private fun recordQuietCutoff(move: Move, side: Side, ply: Int, depth: Int) {
+        val safePly = ply.coerceIn(0, killerMoves.lastIndex)
+        val killers = killerMoves[safePly]
+        if (move != killers[0]) {
+            killers[1] = killers[0]
+            killers[0] = move
+        }
+
+        val sideIndex = if (side == Side.WHITE) 0 else 1
+        val from = squareIndex(move.from)
+        val to = squareIndex(move.to)
+        val oldScore = historyScores[sideIndex][from][to]
+        val bonus = depth * depth
+        historyScores[sideIndex][from][to] =
+            (oldScore + bonus).coerceAtMost(MAX_HISTORY_SCORE)
+    }
 
     private fun evaluate(game: ChessGame, perspective: Side): Int {
         var score = 0
