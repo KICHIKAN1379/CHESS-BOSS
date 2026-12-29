@@ -82,4 +82,36 @@ class ChessGameTest{
   assertEquals(GameStatus.ACTIVE,g.status())
  }
 
+
+ @Test fun detectsAutomaticFivefoldRepetition(){
+  val g=ChessGame.newGame()
+  repeat(4){
+   assertTrue(g.play(Move(Square(7,6),Square(5,5))))
+   assertTrue(g.play(Move(Square(0,6),Square(2,5))))
+   assertTrue(g.play(Move(Square(5,5),Square(7,6))))
+   assertTrue(g.play(Move(Square(2,5),Square(0,6))))
+  }
+  assertEquals(GameStatus.DRAW_FIVEFOLD_REPETITION,g.status())
+  assertFalse(g.canClaimDraw())
+ }
+ @Test fun detectsAutomaticSeventyFiveMoveRule(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null,149)
+  assertTrue(g.play(Move(Square(7,0),Square(6,0))))
+  assertEquals(GameStatus.DRAW_SEVENTY_FIVE_MOVE,g.status())
+ }
+ @Test fun claimableDrawIsRestoredByUndo(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null,99)
+  assertTrue(g.play(Move(Square(7,0),Square(6,0))))
+  assertTrue(g.claimDraw())
+  assertEquals(GameStatus.DRAW_CLAIMED,g.status())
+  assertTrue(g.undo())
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
+ @Test fun kingAndTwoKnightsVersusKingIsDeadPosition(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='N';b[42]='N'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertEquals(GameStatus.DRAW_INSUFFICIENT_MATERIAL,g.status())
+ }
 }
