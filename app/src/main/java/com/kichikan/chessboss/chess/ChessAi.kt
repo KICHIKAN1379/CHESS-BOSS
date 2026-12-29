@@ -7,36 +7,50 @@ enum class AiDifficulty(val searchDepth: Int) {
 }
 
 /**
- * Small, fully offline chess opponent using material/position evaluation
- * and alpha-beta minimax. Search mutates only through play()/undo(), so
- * the supplied game is restored before chooseMove returns.
+ * Offline chess opponent using iterative deepening, alpha-beta minimax,
+ * tactical move ordering and a bounded quiescence search.
  */
 class ChessAi {
     private companion object {
         const val MATE_SCORE = 100_000
+        const val MAX_QUIESCENCE_PLY = 6
         val VALUES = mapOf('P' to 100, 'N' to 320, 'B' to 335, 'R' to 500, 'Q' to 900, 'K' to 20_000)
+        val TERMINAL_DRAW_OR_LOSS = setOf(
+            GameStatus.CHECKMATE, GameStatus.STALEMATE,
+            GameStatus.RESIGNED_WHITE, GameStatus.RESIGNED_BLACK,
+            GameStatus.TIMEOUT_WHITE, GameStatus.TIMEOUT_BLACK,
+            GameStatus.DRAW_TIMEOUT, GameStatus.DRAW_AGREED, GameStatus.DRAW_CLAIMED,
+            GameStatus.DRAW_FIVEFOLD_REPETITION, GameStatus.DRAW_SEVENTY_FIVE_MOVE,
+            GameStatus.DRAW_INSUFFICIENT_MATERIAL
+        )
     }
 
     fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
         val position = game.searchCopy()
-        if (position.status() in setOf(GameStatus.CHECKMATE, GameStatus.STALEMATE, GameStatus.RESIGNED_WHITE, GameStatus.RESIGNED_BLACK, GameStatus.TIMEOUT_WHITE, GameStatus.TIMEOUT_BLACK, GameStatus.DRAW_TIMEOUT, GameStatus.DRAW_AGREED, GameStatus.DRAW_CLAIMED, GameStatus.DRAW_FIVEFOLD_REPETITION, GameStatus.DRAW_SEVENTY_FIVE_MOVE, GameStatus.DRAW_INSUFFICIENT_MATERIAL)) return null
-        val aiSide = position.turn
+        if (position.status() in TERMINAL_DRAW_OR_LOSS) return null
         val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
 
+        val aiSide = position.turn
         var bestMove: Move? = null
-        var bestScore = Int.MIN_VALUE
-        var alpha = Int.MIN_VALUE + 1
-        val beta = Int.MAX_VALUE
-        for (move in moves) {
-            if (!position.play(move)) continue
-            val score = search(position, difficulty.searchDepth - 1, alpha, beta, aiSide, 1)
-            position.undo()
-            if (score > bestScore) {
-                bestScore = score
-                bestMove = move
+
+        // Keep the best completed iteration if a later, deeper one is interrupted
+        // by a future time budget/cancellation mechanism.
+        for (depth in 1..difficulty.searchDepth) {
+            var iterationBest: Move? = null
+            var iterationScore = Int.MIN_VALUE
+            var alpha = Int.MIN_VALUE + 1
+            for (move in moves) {
+                if (!position.play(move)) continue
+                val score = search(position, depth - 1, alpha, Int.MAX_VALUE, aiSide, 1)
+                position.undo()
+                if (score > iterationScore) {
+                    iterationScore = score
+                    iterationBest = move
+                }
+                alpha = maxOf(alpha, iterationScore)
             }
-            alpha = maxOf(alpha, bestScore)
+            if (iterationBest != null) bestMove = iterationBest
         }
         return bestMove
     }
@@ -53,8 +67,8 @@ class ChessAi {
         if (status == GameStatus.CHECKMATE) {
             return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
         }
-        if (status == GameStatus.STALEMATE || status == GameStatus.RESIGNED_WHITE || status == GameStatus.RESIGNED_BLACK || status == GameStatus.TIMEOUT_WHITE || status == GameStatus.TIMEOUT_BLACK || status == GameStatus.DRAW_TIMEOUT || status == GameStatus.DRAW_AGREED || status == GameStatus.DRAW_CLAIMED || status == GameStatus.DRAW_FIVEFOLD_REPETITION || status == GameStatus.DRAW_SEVENTY_FIVE_MOVE || status == GameStatus.DRAW_INSUFFICIENT_MATERIAL) return 0
-        if (depth <= 0) return evaluate(game, aiSide)
+        if (status in TERMINAL_DRAW_OR_LOSS) return 0
+        if (depth <= 0) return quiescence(game, alphaStart, betaStart, aiSide, ply, 0)
 
         val maximizing = game.turn == aiSide
         var alpha = alphaStart
@@ -63,6 +77,68 @@ class ChessAi {
         for (move in orderedMoves(game)) {
             if (!game.play(move)) continue
             val score = search(game, depth - 1, alpha, beta, aiSide, ply + 1)
+            game.undo()
+            if (maximizing) {
+                best = maxOf(best, score)
+                alpha = maxOf(alpha, best)
+            } else {
+                best = minOf(best, score)
+                beta = minOf(beta, best)
+            }
+            if (beta <= alpha) break
+        }
+        return best
+    }
+
+    /**
+     * Extends leaf evaluation through forcing captures/promotions so the
+     * search is less likely to stop in the middle of an exchange.
+     */
+    private fun quiescence(
+        game: ChessGame,
+        alphaStart: Int,
+        betaStart: Int,
+        aiSide: Side,
+        ply: Int,
+        qPly: Int
+    ): Int {
+        val status = game.status()
+        if (status == GameStatus.CHECKMATE) {
+            return if (game.turn == aiSide) -MATE_SCORE + ply else MATE_SCORE - ply
+        }
+        if (status in TERMINAL_DRAW_OR_LOSS) return 0
+
+        val maximizing = game.turn == aiSide
+        val inCheck = game.inCheck()
+        val standPat = evaluate(game, aiSide)
+        if (qPly >= MAX_QUIESCENCE_PLY) return standPat
+
+        var alpha = alphaStart
+        var beta = betaStart
+        var best = if (maximizing) Int.MIN_VALUE + 1 else Int.MAX_VALUE
+
+        if (!inCheck) {
+            best = standPat
+            if (maximizing) {
+                if (standPat >= beta) return standPat
+                alpha = maxOf(alpha, standPat)
+            } else {
+                if (standPat <= alpha) return standPat
+                beta = minOf(beta, standPat)
+            }
+        }
+
+        val candidates = orderedMoves(game).filter { move ->
+            inCheck || move.promotion != null || move.enPassant || game.pieceAt(move.to) != null
+        }
+        if (candidates.isEmpty()) return if (inCheck) {
+            // A checked side with no legal evasion is checkmated.
+            if (maximizing) -MATE_SCORE + ply else MATE_SCORE - ply
+        } else best
+
+        for (move in candidates) {
+            if (!game.play(move)) continue
+            val score = quiescence(game, alpha, beta, aiSide, ply + 1, qPly + 1)
             game.undo()
             if (maximizing) {
                 best = maxOf(best, score)
