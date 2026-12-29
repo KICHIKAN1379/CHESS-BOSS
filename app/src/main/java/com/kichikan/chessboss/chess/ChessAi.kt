@@ -39,9 +39,6 @@ class ChessAi {
     fun chooseMove(game: ChessGame, difficulty: AiDifficulty): Move? {
         val position = game.searchCopy()
         if (position.status() in TERMINAL_DRAW_OR_LOSS) return null
-        val moves = orderedMoves(position)
-        if (moves.isEmpty()) return null
-
         val aiSide = position.turn
         transpositionTable.clear()
         for (ply in killerMoves.indices) {
@@ -50,6 +47,8 @@ class ChessAi {
         for (sideScores in historyScores) {
             for (fromScores in sideScores) fromScores.fill(0)
         }
+        val moves = orderedMoves(position)
+        if (moves.isEmpty()) return null
         var bestMove: Move? = null
 
         // Keep the best completed iteration if a later, deeper one is interrupted
