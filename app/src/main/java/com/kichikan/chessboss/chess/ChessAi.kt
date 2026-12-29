@@ -56,8 +56,13 @@ class ChessAi {
         isCancelled: () -> Boolean = { false },
         timeBudgetMillis: Long = difficulty.timeBudgetMillis
     ): Move? {
+        val budgetMillis = timeBudgetMillis.coerceIn(1L, 60_000L)
+        val control = SearchControl(System.nanoTime() + budgetMillis * 1_000_000L, isCancelled)
+        control.check()
         val position = game.searchCopy()
+        control.check()
         if (position.status() in TERMINAL_DRAW_OR_LOSS) return null
+        control.check()
         val aiSide = position.turn
         transpositionTable.clear()
         for (ply in killerMoves.indices) {
@@ -68,8 +73,11 @@ class ChessAi {
         }
         val moves = orderedMoves(position)
         if (moves.isEmpty()) return null
-        val budgetNanos = timeBudgetMillis.coerceAtLeast(1L) * 1_000_000L
-        val control = SearchControl(System.nanoTime() + budgetNanos, isCancelled)
+        try {
+            control.check()
+        } catch (_: SearchTimeExpired) {
+            return moves.first()
+        }
         var bestMove: Move? = null
 
         // A timeout abandons only the current iteration; the last fully
