@@ -64,6 +64,19 @@ class ChessAiTest {
         assertEquals(GameStatus.CHECKMATE, game.status())
     }
 
+    @Test fun capturesAnUndefendedQueenWhenAvailable() {
+        val board = MutableList<Char?>(64) { null }
+        board[Square(0, 0).row * 8 + Square(0, 0).col] = 'q'
+        board[Square(0, 7).row * 8 + Square(0, 7).col] = 'k'
+        board[Square(7, 0).row * 8 + Square(7, 0).col] = 'R'
+        board[Square(7, 4).row * 8 + Square(7, 4).col] = 'K'
+        val game = ChessGame(board.toTypedArray(), Side.WHITE, false, false, false, false, null)
+
+        val move = ChessAi().chooseMove(game, AiDifficulty.EASY)
+
+        assertEquals(Move(Square(7, 0), Square(0, 0)), move)
+    }
+
     @Test fun capturesAnUndefendedQueenWhenInCheck() {
         val board = MutableList<Char?>(64) { null }
         board[Square(7, 7).row * 8 + Square(7, 7).col] = 'K'
