@@ -186,7 +186,7 @@ private fun BoardScreen(isPersian:Boolean,vsAi:Boolean,difficulty:AiDifficulty,o
  LaunchedEffect(revision, vsAi, game.turn, status) {
   if(vsAi && game.turn==Side.BLACK && status !in setOf(GameStatus.CHECKMATE,GameStatus.STALEMATE,GameStatus.DRAW_CLAIMED,GameStatus.DRAW_FIVEFOLD_REPETITION,GameStatus.DRAW_SEVENTY_FIVE_MOVE,GameStatus.DRAW_INSUFFICIENT_MATERIAL) && clock.flaggedSide==null) {
    val aiMove=withContext(Dispatchers.Default){ChessAi().chooseMove(game,difficulty)}
-   if(aiMove!=null && game.turn==Side.BLACK) {
+   if(aiMove!=null && game.turn==Side.BLACK && clock.flaggedSide==null) {
     clockHistory.add(clock.snapshot())
     if(game.play(aiMove)) { clock.switchTurn(game.turn);clockRevision++;revision++ }
     else clockHistory.removeAt(clockHistory.lastIndex)
