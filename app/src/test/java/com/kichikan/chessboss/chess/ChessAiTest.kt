@@ -85,7 +85,7 @@ class ChessAiTest {
         board[Square(0, 4).row * 8 + Square(0, 4).col] = 'r'
         val game = ChessGame(board.toTypedArray(), Side.WHITE, false, false, false, false, null)
 
-        val move = ChessAi().chooseMove(game, AiDifficulty.EASY)
+        val move = ChessAi().chooseMove(game, AiDifficulty.MEDIUM)
 
         assertNotNull(move)
         assertEquals(Square(4, 4), move!!.from)
