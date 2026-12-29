@@ -2,7 +2,7 @@ package com.kichikan.chessboss.chess
 enum class Side { WHITE, BLACK; fun opposite()=if(this==WHITE) BLACK else WHITE }
 data class Square(val row:Int,val col:Int){init{require(row in 0..7&&col in 0..7)}}
 data class Move(val from:Square,val to:Square,val promotion:Char?=null,val enPassant:Boolean=false,val castle:Boolean=false)
-enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE,RESIGNED_WHITE,RESIGNED_BLACK,DRAW_CLAIMED,DRAW_AGREED,DRAW_FIVEFOLD_REPETITION,DRAW_SEVENTY_FIVE_MOVE,DRAW_INSUFFICIENT_MATERIAL}
+enum class GameStatus{ACTIVE,CHECK,CHECKMATE,STALEMATE,RESIGNED_WHITE,RESIGNED_BLACK,TIMEOUT_WHITE,TIMEOUT_BLACK,DRAW_TIMEOUT,DRAW_CLAIMED,DRAW_AGREED,DRAW_FIVEFOLD_REPETITION,DRAW_SEVENTY_FIVE_MOVE,DRAW_INSUFFICIENT_MATERIAL}
 class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,private var wk:Boolean,private var wq:Boolean,private var bk:Boolean,private var bq:Boolean,private var ep:Square?,private var halfmoveClock:Int=0){
  private data class Snapshot(val board:Array<Char?>,val turn:Side,val wk:Boolean,val wq:Boolean,val bk:Boolean,val bq:Boolean,val ep:Square?,val halfmoveClock:Int,val claimedDraw:Boolean,val terminalResult:GameStatus?,val recordsMove:Boolean)
  private val undoStack=mutableListOf<Snapshot>()
@@ -41,6 +41,12 @@ class ChessGame internal constructor(private val b:Array<Char?>,var turn:Side,pr
  fun resign(side:Side=turn):Boolean {
   if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
   saveSnapshot();terminalResult=if(side==Side.WHITE)GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
+  return true
+ }
+ fun finishOnTime(flaggedSide:Side):Boolean {
+  if(status() !in setOf(GameStatus.ACTIVE,GameStatus.CHECK))return false
+  terminalResult=if(insufficientMaterial())GameStatus.DRAW_TIMEOUT
+   else if(flaggedSide==Side.WHITE)GameStatus.TIMEOUT_WHITE else GameStatus.TIMEOUT_BLACK
   return true
  }
  fun agreeDraw():Boolean {
