@@ -146,4 +146,24 @@ class ChessGameTest{
   assertTrue(g.undo())
   assertEquals(GameStatus.ACTIVE,g.status())
  }
+
+ @Test fun timeoutIsDrawWhenOpponentCannotMate(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[57]='N'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.DRAW_TIMEOUT,g.status())
+  assertFalse(g.play(Move(Square(7,4),Square(6,4))))
+ }
+ @Test fun timeoutAwardsWinWhenOpponentCanMate(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
+ }
+ @Test fun timeoutResultCanBeUndone(){
+  val g=ChessGame.newGame()
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertTrue(g.undo())
+  assertEquals(GameStatus.ACTIVE,g.status())
+ }
 }
