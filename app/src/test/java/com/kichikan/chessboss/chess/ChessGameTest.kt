@@ -175,8 +175,15 @@ class ChessGameTest{
   assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
  }
 
- @Test fun timeoutAwardsWinWhenOpponentCanMate(){
+ @Test fun timeoutIsDrawWhenNonFlaggingSideHasOnlyKing(){
   val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[56]='R'
+  val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
+  assertTrue(g.finishOnTime(Side.WHITE))
+  assertEquals(GameStatus.DRAW_TIMEOUT,g.status())
+ }
+
+ @Test fun timeoutAwardsWinWhenNonFlaggingSideHasRook(){
+  val b=MutableList<Char?>(64){null};b[60]='K';b[4]='k';b[0]='r'
   val g=ChessGame(b.toTypedArray(),Side.WHITE,false,false,false,false,null)
   assertTrue(g.finishOnTime(Side.WHITE))
   assertEquals(GameStatus.TIMEOUT_WHITE,g.status())
