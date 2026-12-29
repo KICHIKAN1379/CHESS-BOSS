@@ -218,20 +218,73 @@ class ChessAi {
 
     private fun evaluate(game: ChessGame, perspective: Side): Int {
         var score = 0
+        val pawnFiles = mapOf(Side.WHITE to IntArray(8), Side.BLACK to IntArray(8))
+        val pawns = mapOf(Side.WHITE to mutableListOf<Square>(), Side.BLACK to mutableListOf<Square>())
+        val kings = mutableMapOf<Side, Square>()
+
         for (row in 0..7) {
             for (col in 0..7) {
-                val piece = game.pieceAt(Square(row, col)) ?: continue
+                val square = Square(row, col)
+                val piece = game.pieceAt(square) ?: continue
                 val side = if (piece.isUpperCase()) Side.WHITE else Side.BLACK
                 val kind = piece.uppercaseChar()
                 val material = VALUES[kind] ?: 0
                 val centerDistance = kotlin.math.abs(3.5 - row) + kotlin.math.abs(3.5 - col)
                 val centerBonus = when (kind) {
-                    'N', 'B' -> ((7.0 - centerDistance) * 5).toInt()
-                    'P' -> if (side == Side.WHITE) (6 - row) * 3 else (row - 1) * 3
+                    'N' -> ((7.0 - centerDistance) * 7).toInt()
+                    'B' -> ((7.0 - centerDistance) * 4).toInt()
+                    'P' -> if (side == Side.WHITE) (6 - row) * 4 else (row - 1) * 4
+                    'R' -> if (row == if (side == Side.WHITE) 1 else 6) 10 else 0
                     else -> 0
                 }
                 val value = material + centerBonus
                 score += if (side == perspective) value else -value
+
+                if (kind == 'P') {
+                    pawnFiles.getValue(side)[col]++
+                    pawns.getValue(side).add(square)
+                } else if (kind == 'K') {
+                    kings[side] = square
+                }
+            }
+        }
+
+        for (side in Side.values()) {
+            val sign = if (side == perspective) 1 else -1
+            val files = pawnFiles.getValue(side)
+            for (file in 0..7) {
+                if (files[file] > 1) score -= sign * 14 * (files[file] - 1)
+            }
+
+            for (pawn in pawns.getValue(side)) {
+                val isolated = (pawn.col == 0 || files[pawn.col - 1] == 0) &&
+                    (pawn.col == 7 || files[pawn.col + 1] == 0)
+                if (isolated) score -= sign * 12
+
+                val enemyPawns = pawns.getValue(side.opposite())
+                val passed = enemyPawns.none { enemy ->
+                    kotlin.math.abs(enemy.col - pawn.col) <= 1 &&
+                        if (side == Side.WHITE) enemy.row < pawn.row else enemy.row > pawn.row
+                }
+                if (passed) {
+                    val advance = if (side == Side.WHITE) 7 - pawn.row else pawn.row
+                    score += sign * advance * 9
+                }
+            }
+
+            val king = kings[side]
+            if (king != null) {
+                val shieldRow = king.row + if (side == Side.WHITE) -1 else 1
+                val secondShieldRow = shieldRow + if (side == Side.WHITE) -1 else 1
+                val shieldCount = (maxOf(0, king.col - 1)..minOf(7, king.col + 1)).sumOf { file ->
+                    listOf(shieldRow, secondShieldRow).count { row ->
+                        row in 0..7 && game.pieceAt(Square(row, file))?.let {
+                            it.uppercaseChar() == 'P' &&
+                                (if (it.isUpperCase()) Side.WHITE else Side.BLACK) == side
+                        } == true
+                    }
+                }
+                score += sign * (shieldCount * 8 - if (shieldCount == 0) 12 else 0)
             }
         }
         return score
